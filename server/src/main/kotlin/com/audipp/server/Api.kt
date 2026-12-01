@@ -58,6 +58,7 @@ fun Application.ownershipApi(database: Database, verifier: JWTVerifier) =
 
 internal fun Application.ownershipApi(
     database: Database, verifier: JWTVerifier, syncAdmission: Semaphore, cursors: SyncCursorCodec = SyncCursorCodec(),
+    pullAdmission: Semaphore = Semaphore(4),
 ) {
     install(PrivateResponses)
     install(ContentNegotiation) { json() }
@@ -141,7 +142,12 @@ internal fun Application.ownershipApi(
                     cursors.decode(requireNotNull(query.getAll("cursor")?.singleOrNull()))
                 }
                 val identity = call.principal<Owner>()!!.identity
-                call.respond(database.pullSync(identity, cursor, cursors))
+                if (!pullAdmission.tryAcquire()) throw SyncBusy()
+                try {
+                    call.respond(database.pullSync(identity, cursor, cursors))
+                } finally {
+                    pullAdmission.release()
+                }
             }
             post("/v1/sync/batches") {
                 call.checkQuery()

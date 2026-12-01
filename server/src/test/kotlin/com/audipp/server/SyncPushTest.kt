@@ -370,6 +370,50 @@ class SyncPushTest {
         assertTrue(client.pull(delta.cursor).page().events.isEmpty())
     }
 
+    @Test fun `pull pages split at the UTF-8 payload budget and return an oversized first event alone`() = testApplication {
+        application { ownershipApi(database, verifier) }
+        val device = client.register()
+        val grant = client.push(device, consent("cloud_sync")).revisions().single()
+        val budget = 512 * 1024
+        val nameBytes = budget - """{"granted": true, "version": 1}""".length - """{"name": ""}""".length
+        val exactName = "曲".repeat(nameBytes / 3) + "x".repeat(nameBytes % 3)
+        val exact = client.push(device, profile(name = exactName)).revisions().single()
+        val beforeLarge = client.push(device, profile()).revisions().single()
+        val large = client.push(device, profile(name = "曲".repeat(budget / 3 + 1))).revisions().single()
+        val afterLarge = client.push(device, profile()).revisions().single()
+
+        val first = client.pull().page()
+        assertEquals(listOf(grant, exact), first.revisions)
+        assertTrue(first.hasMore)
+        assertTrue(first.events.last().getValue("payload").jsonObject.getValue("name").jsonPrimitive.content == exactName)
+        val second = client.pull(first.cursor).page()
+        assertEquals(listOf(beforeLarge), second.revisions)
+        assertTrue(second.hasMore)
+        val third = client.pull(second.cursor).page()
+        assertEquals(listOf(large), third.revisions)
+        assertTrue(third.hasMore)
+        val last = client.pull(third.cursor).page()
+        assertEquals(listOf(afterLarge), last.revisions)
+        assertFalse(last.hasMore)
+        assertTrue(client.pull(last.cursor).page().events.isEmpty())
+    }
+
+    @Test fun `pull returns retry-after at capacity independently of push and releases the permit`() = testApplication {
+        val admission = Semaphore(1, acquiredPermits = 1)
+        application { ownershipApi(database, verifier, Semaphore(8), pullAdmission = admission) }
+        val device = client.register()
+        val busy = client.pull()
+        busy.assertError(HttpStatusCode.TooManyRequests, "try_later")
+        assertEquals("1", busy.headers[HttpHeaders.RetryAfter])
+        val grant = client.push(device, consent("cloud_sync")).revisions().single()
+
+        admission.release()
+        client.pull(subject = "bob").assertError(HttpStatusCode.Forbidden, "forbidden")
+        val page = client.pull().page()
+        assertEquals(listOf(grant), page.revisions)
+        assertTrue(client.pull(page.cursor).page().events.isEmpty())
+    }
+
     @Test fun `history erasure during paging requires full sync with retained tombstones and generation`() = testApplication {
         application { ownershipApi(database, verifier) }
         val device = client.register()
@@ -379,7 +423,9 @@ class SyncPushTest {
         val individuallyDeleted = UUID.randomUUID()
         val globallyDeleted = UUID.randomUUID()
         client.push(device, history(individuallyDeleted), history(globallyDeleted)).revisions()
-        val checkpoint = client.pull().page().cursor
+        val initial = client.pull().page()
+        assertTrue(initial.events.none { it.getValue("type").jsonPrimitive.content == "history_epoch" })
+        val checkpoint = initial.cursor
 
         val deletedProfile = UUID.randomUUID().toString()
         val original = client.push(device, profile(deletedProfile), *Array(99) { profile() }).revisions().first()

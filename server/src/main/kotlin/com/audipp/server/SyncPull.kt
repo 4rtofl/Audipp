@@ -8,6 +8,7 @@ import java.sql.Connection
 import java.util.UUID
 
 private const val PAGE_SIZE = 100
+private const val PAGE_PAYLOAD_BYTES = 512 * 1024
 
 @Serializable
 internal data class SyncPage(
@@ -65,9 +66,7 @@ internal suspend fun Database.pullSync(identity: Identity, cursor: SyncCursor?, 
             throw SyncCursorExpired()
         }
 
-        val rows = connection.syncPage(owner, after, upper, full, history.granted)
-        val more = rows.size > PAGE_SIZE
-        val events = rows.take(PAGE_SIZE)
+        val (events, more) = connection.syncPage(owner, after, upper, full, history.granted)
         val next = if (more) {
             val expiresAt = cursor?.takeIf { it.upper != null }?.expiresAt ?: cursors.expiration()
             SyncCursor(owner, events.last().server_revision, upper, full, expiresAt)
@@ -92,7 +91,9 @@ private fun Connection.syncRevisions(owner: UUID): Pair<Long, Long> = prepareSta
     }
 }
 
-private fun Connection.syncPage(owner: UUID, after: Long, upper: Long, full: Boolean, history: Boolean): List<PullEvent> =
+private data class PageRows(val events: List<PullEvent>, val hasMore: Boolean)
+
+private fun Connection.syncPage(owner: UUID, after: Long, upper: Long, full: Boolean, history: Boolean): PageRows =
     prepareStatement("""
         WITH scope AS (SELECT ?::uuid AS user_id, ?::bigint AS after_revision, ?::bigint AS upper_revision)
         SELECT 'event' AS kind, e.server_revision, e.event_id, e.entity_type, e.entity_id, e.operation,
@@ -121,20 +122,31 @@ private fun Connection.syncPage(owner: UUID, after: Long, upper: Long, full: Boo
         it.setBoolean(4, history)
         it.setBoolean(5, full)
         it.setInt(6, PAGE_SIZE + 1)
-        it.executeQuery().use { rows ->
-            buildList {
-                while (rows.next()) {
-                    val revision = rows.getLong("server_revision")
-                    add(when (rows.getString("kind")) {
-                        "history_epoch" -> PullEvent.HistoryEpoch(revision, rows.getLong("history_epoch"))
-                        "history_tombstone" -> PullEvent.HistoryTombstone(revision, rows.getString("entity_id"))
-                        else -> PullEvent.Event(
-                            revision, rows.getString("event_id"), rows.getString("entity_type"), rows.getString("entity_id"),
-                            rows.getString("operation"), rows.getLong("base_revision"), rows.getLong("history_epoch"),
-                            rows.getString("payload")?.let { Json.parseToJsonElement(it) },
-                        )
-                    })
+        // Fetch in batches inside the transaction so JDBC does not buffer all 101 candidate payloads.
+        it.fetchSize = 4
+        it.executeQuery().use page@{ rows ->
+            val events = mutableListOf<PullEvent>()
+            var payloadBytes = 0
+            while (rows.next()) {
+                if (events.size == PAGE_SIZE) return@page PageRows(events, true)
+                val payload = rows.getString("payload")
+                val bytes = payload?.encodeToByteArray()?.size ?: 0
+                if (events.isNotEmpty() && payloadBytes + bytes > PAGE_PAYLOAD_BYTES) {
+                    return@page PageRows(events, true)
                 }
+                payloadBytes += bytes
+
+                val revision = rows.getLong("server_revision")
+                events.add(when (rows.getString("kind")) {
+                    "history_epoch" -> PullEvent.HistoryEpoch(revision, rows.getLong("history_epoch"))
+                    "history_tombstone" -> PullEvent.HistoryTombstone(revision, rows.getString("entity_id"))
+                    else -> PullEvent.Event(
+                        revision, rows.getString("event_id"), rows.getString("entity_type"), rows.getString("entity_id"),
+                        rows.getString("operation"), rows.getLong("base_revision"), rows.getLong("history_epoch"),
+                        payload?.let { Json.parseToJsonElement(it) },
+                    )
+                })
             }
+            PageRows(events, false)
         }
     }
