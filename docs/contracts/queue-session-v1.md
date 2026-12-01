@@ -4,7 +4,10 @@
 
 ## 再生の要求とキューの revision
 
-`PlaybackConnection.playQueue(controller, queueId, entryId, queueRevision)` で、保存済みキューの項目を再生する。Service は DB からキューを読み、渡された revision がコミット済みの revision と一致し、項目がそのキューにある場合だけ開始する。一致しなければ `ERROR_INVALID_STATE` と `STALE_QUEUE_REVISION` を返す。照合に通るまでは、再生中の曲にも、進行中の準備や自然終了の前進にも手を触れない。照合を待つあいだに、後から届いた別の再生要求（照合に通ったもの）や Stop があれば、先の要求は取り消し（`INFO_CANCELLED`）にする。選択版の行がなければ `SOURCE_MISSING` を返す。
+`PlaybackConnection.playQueue(controller, queueId, entryId, queueRevision)` で、保存済みキューの項目を再生する。Service は DB からキューを読み、渡された revision がコミット済みの revision と一致し、項目がそのキューにある場合だけ開始する。一致しなければ `ERROR_INVALID_STATE` と `STALE_QUEUE_REVISION` を返す。照合に通るまでは、再生中の曲にも、進行中の準備や自然終了の前進にも手を触れない。照合を待つあいだに、後から届いた別の再生要求（照合に通ったもの）や Stop があれば、先の要求は取り消し（`INFO_CANCELLED`）にする。選択版の行がなければ `SOURCE_MISSING` を返す。読み取りに失敗した場合は `QUEUE_READ_FAILED` を返す。
+
+
+[#223](https://github.com/4rtofl/Audipp/issues/223) では、ライブラリの選択をこの入口につなぐ。画面側が別 ID のキューを保存し、サービスはその revision と選択版を確かめてから既存の再生遷移を切り替える。エンジンを停止・リセットしてから新しい項目を準備するので、旧キューと新しいキューが同時に鳴ることはない。 [キューの保存と置き換え](queue-db-v2.md#ライブラリからの置き換え223)
 
 既存の `playLocal(controller, entryId, variant)` はそのまま残す。キューを持たない 1 曲の再生で、チェックポイントを保存しない。次の項目がないため、自然終了はキューの末尾（`QueueEnded`）と同じく停止して IDLE にする（[#220](https://github.com/4rtofl/Audipp/issues/220)）。再生履歴の試行は、停止の前に自然終了として確定する。
 
@@ -50,7 +53,7 @@ Service は現在のキューの revision を Room の Flow で監視する。re
 
 再生中の定期保存（5 秒ごと）は #62 の journal が行う。Service の終了時は保存しない。
 
-Service の生成時に `restorePlaybackCheckpoint` を実行し、結果を IDLE の Snapshot として示す。このときの値は、現在項目、位置、キューの ID と revision である。復元だけでは再生を始めず、Player に項目も載せない。復元した状態で play を受けると、保存位置からその項目を開始する。復元中に別の要求が届いた場合は、復元の結果を捨てる。
+Service の生成時に `restorePlaybackCheckpoint` を実行し、結果を IDLE の Snapshot として示す。このときの値は、現在項目、位置、キューの ID と revision である。復元だけでは再生を始めず、Player に項目も載せない。復元した状態で play を受けると、保存位置からその項目を開始する。アプリ内では復元した曲名と保存位置をミニプレイヤーに表示し、再生ボタンから play を送る。復元中に別の要求が届いた場合は、復元の結果を捨てる。
 
 音源・権限の再検査に失敗した場合は、その理由を IDLE の Snapshot の `error` に入れる。項目と位置を返すか、キューだけを返すかは[チェックポイントの復元](playback-checkpoint.md)の区分に従う。
 
@@ -64,7 +67,6 @@ Service の生成時に `restorePlaybackCheckpoint` を実行し、結果を IDL
 - 古い revision の拒否は `ErrorDomain.DATABASE` / `STALE_QUEUE_REVISION`（再試行可）とする。自然終了の探索中に revision が変わった場合（`QueueChanged`）は、探索をやり直さずに停止する。探索は短時間で、その間に編集が重なることはまれだと考えた
 - 自動の次曲で再生できない項目は `UnplayableItemPolicy.ASK` で扱う。利用者の設定がまだないためで、[標準ローカル再生](local-playback-v1.md)の「自動スキップしない」に合わせた
 - キューの最後まで再生したときは、チェックポイントを追加で保存しない。復元すると、最後に保存した位置（最後の曲の終わり近く）が戻る
-- 復元した IDLE の状態は、ミニプレイヤーでは従来どおり Idle として表示される。復元した曲の表示は UI 側の後続の作業で扱う
 - 再生主体が 1 つ（ローカル）だけなので、`PlaybackOwnerCoordinator` はまだ Service につないでいない。Provider やネットワークレンダラーを追加するときに接続する
 - 自然終了の前進で一時停止を引き継ぐ方法は、前進を止めずに次の項目を一時停止で準備する形にした。止めた場合、終了済みの Player は play を受けても先へ進めないためだ
 - 復元の失敗理由は新しい型を作らず、`PlaybackSnapshot.error` に入れる。phase は IDLE のままで、再生要求時に改めて検査する

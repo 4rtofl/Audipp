@@ -26,6 +26,22 @@ abstract class QueueDao {
     }
 
     @Transaction
+    internal open suspend fun createLibraryQueue(queueId: String, entries: List<QueueEntry>, createdAt: Long) {
+        deleteLibraryQueueItemsWithoutCheckpoint()
+        deleteLibraryQueuesWithoutCheckpoint()
+        create(queueId, null, createdAt)
+        insertItems(entries.mapIndexed { ordinal, entry ->
+            QueueItemEntity(entry.entryId.value, queueId, ordinal, entry.variantId.value, createdAt)
+        })
+    }
+
+    @Query("""
+        SELECT item.variant_id FROM queue_items item JOIN queues q ON item.queue_id = q.queue_id
+        WHERE q.queue_id = :queueId AND q.revision = :revision AND item.entry_id = :entryId
+    """)
+    internal abstract suspend fun entryVariantId(queueId: String, entryId: String, revision: Long): String?
+
+    @Transaction
     open suspend fun read(queueId: String): StoredQueue? {
         val queue = queue(queueId) ?: return null
         return StoredQueue(queue, items(queueId).map(QueueItemEntity::toDomain))
@@ -130,7 +146,14 @@ abstract class QueueDao {
 
     @Insert protected abstract suspend fun insertQueue(queue: QueueEntity)
     @Insert protected abstract suspend fun insertItem(item: QueueItemEntity)
+    @Insert protected abstract suspend fun insertItems(items: List<QueueItemEntity>)
     @Upsert protected abstract suspend fun upsertCheckpoint(checkpoint: PlaybackCheckpointEntity)
+
+    @Query("DELETE FROM queue_items WHERE queue_id IN (SELECT queue_id FROM queues WHERE $LIBRARY_QUEUES_WITHOUT_CHECKPOINT)")
+    protected abstract suspend fun deleteLibraryQueueItemsWithoutCheckpoint()
+
+    @Query("DELETE FROM queues WHERE $LIBRARY_QUEUES_WITHOUT_CHECKPOINT")
+    protected abstract suspend fun deleteLibraryQueuesWithoutCheckpoint()
 
     @Query("SELECT * FROM queues WHERE queue_id = :queueId")
     protected abstract suspend fun queue(queueId: String): QueueEntity?
@@ -173,3 +196,10 @@ abstract class QueueDao {
         repeatMode: QueueRepeatMode, updatedAt: Long,
     )
 }
+
+internal const val LIBRARY_QUEUE_PREFIX = "library-"
+
+private const val LIBRARY_QUEUES_WITHOUT_CHECKPOINT = """
+    queue_id GLOB '${LIBRARY_QUEUE_PREFIX}*'
+    AND queue_id NOT IN (SELECT queue_id FROM playback_checkpoint WHERE slot_id = 1)
+"""

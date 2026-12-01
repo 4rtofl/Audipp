@@ -320,7 +320,8 @@ internal fun AudippApp(
 @Composable
 private fun QueueContent(playback: NavigationPlaybackState) {
     when (playback) {
-        NavigationPlaybackState.Idle -> Text(stringResource(R.string.navigation_queue_empty))
+        NavigationPlaybackState.Idle, is NavigationPlaybackState.QueueIdle ->
+            Text(stringResource(R.string.navigation_queue_empty))
         is NavigationPlaybackState.Current -> {
             Text(stringResource(R.string.navigation_queue_current), style = MaterialTheme.typography.titleLarge)
             Text(playback.title ?: stringResource(R.string.playback_unknown_title))

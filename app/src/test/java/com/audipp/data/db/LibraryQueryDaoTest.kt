@@ -97,6 +97,19 @@ class LibraryQueryDaoTest {
     }
 
     @Test
+    fun queueOrderUsesTheSameFiltersAndSortWithoutThePageWindow() = runBlocking {
+        seedBrowsing()
+        val dao = db.libraryQueryDao()
+        val album = LibraryQuery(albumId = Exact("album-1"), sort = LibraryField.TRACK_NUMBER, offset = 1, limit = 1)
+        assertPage(album, listOf("v1"), total = 2)
+        assertEquals(listOf("v2", "v1"), dao.orderedVariantIds(album))
+
+        val search = LibraryQuery(keyword = "band", sort = LibraryField.TITLE, descending = true, limit = 1)
+        assertPage(search, listOf("v2"), total = 2)
+        assertEquals(listOf("v2", "v1"), dao.orderedVariantIds(search))
+    }
+
+    @Test
     fun activePageRefreshesAfterDatabaseChanges() = runBlocking {
         withTimeout(10_000) {
             val emptyPage = CompletableDeferred<Unit>()
@@ -256,6 +269,21 @@ class LibraryQueryFlowTest {
                         emit(listOf(QueryRow(2, null)))
                     }
                 }
+
+                override suspend fun orderedVariantIds(
+                    keyword: String,
+                    title: String?, unknownTitle: Boolean,
+                    album: String?, unknownAlbum: Boolean,
+                    artist: String?, unknownArtist: Boolean,
+                    genre: String?, unknownGenre: Boolean,
+                    year: Int?, unknownYear: Boolean,
+                    format: String?, unknownFormat: Boolean,
+                    albumId: String?, unknownAlbumId: Boolean,
+                    folderRoot: String?, folderPath: String?, unknownFolder: Boolean,
+                    sort: String, descending: Boolean,
+                ): List<String> = error("Unexpected queue query")
+
+                override suspend fun item(variantId: String): LibraryItem? = error("Unexpected item query")
 
                 override fun observeGroupRows(grouping: String, keyword: String, descending: Boolean, limit: Int, offset: Int) =
                     flowOf(emptyList<GroupRow>())

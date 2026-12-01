@@ -4,7 +4,6 @@ import com.audipp.data.db.LibraryItem
 import com.audipp.domain.model.ErrorDomain
 import com.audipp.domain.model.PlaybackPhase
 import com.audipp.domain.model.QueueEntryId
-import com.audipp.domain.model.TrackVariant
 import com.audipp.domain.model.VariantId
 import com.audipp.ui.navigation.NavigationPlaybackState
 import com.audipp.ui.navigation.PlayRequest
@@ -29,13 +28,12 @@ internal sealed interface TrackSelection {
 }
 
 /**
- * Sends a chosen Variant to the shared play entry. A newer choice cancels the older request, so its late answer
+ * Sends a chosen song and its list to the shared play entry. A newer choice cancels the older request, so its late answer
  * cannot replace the newer state.
  */
 internal class LibrarySelection(
     private val scope: CoroutineScope,
-    private val lookup: suspend (VariantId) -> TrackVariant?,
-    private val send: suspend (QueueEntryId, TrackVariant) -> PlayRequest,
+    private val send: suspend (LibraryBrowse, LibraryItem, QueueEntryId) -> PlayRequest,
     private val playback: Flow<NavigationPlaybackState>,
     private val newEntryId: () -> QueueEntryId,
 ) {
@@ -45,37 +43,34 @@ internal class LibrarySelection(
     /** The latest entry the service accepted. It outlives [TrackSelection.Accepted], which the service may end at once. */
     val accepted: StateFlow<QueueEntryId?> = acceptedEntry
     private var job: Job? = null
+    private var selectedBrowse = LibraryBrowse()
 
-    fun select(item: LibraryItem) {
+    fun select(item: LibraryItem, browse: LibraryBrowse) {
+        selectedBrowse = browse
         job?.cancel()
         val entry = newEntryId()
         selection.value = TrackSelection.Starting(item, entry)
         job = scope.launch {
-            val variant = try {
-                lookup(VariantId(item.variantId))
+            val request = try {
+                send(browse, item, entry)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 selection.value = TrackSelection.Failed(item, SelectionFailure.FAILED)
                 return@launch
             }
-            if (variant == null) {
-                selection.value = TrackSelection.Failed(item, SelectionFailure.MISSING)
-                return@launch
-            }
-            when (val request = send(entry, variant)) {
+            when (request) {
+                PlayRequest.Missing -> selection.value = TrackSelection.Failed(item, SelectionFailure.MISSING)
                 PlayRequest.Disconnected -> selection.value = TrackSelection.Failed(item, SelectionFailure.DISCONNECTED)
                 is PlayRequest.Rejected -> selection.value = TrackSelection.Failed(item, request.domain.failure())
                 PlayRequest.Accepted -> {
                     selection.value = TrackSelection.Accepted(item, entry)
                     acceptedEntry.value = entry
-                    val reported = playback.first {
-                        it == NavigationPlaybackState.Disconnected ||
-                            it is NavigationPlaybackState.Current && it.entryId == entry ||
-                            it is NavigationPlaybackState.Failed && it.entryId == entry
-                    }
+                    val reported = playback.first { it == NavigationPlaybackState.Disconnected || it.queueId == entry.value }
                     selection.value = when (reported) {
-                        is NavigationPlaybackState.Failed -> TrackSelection.Failed(item, reported.domain.failure())
+                        is NavigationPlaybackState.Failed -> if (reported.entryId == entry) {
+                            TrackSelection.Failed(item, reported.domain.failure())
+                        } else TrackSelection.None
                         NavigationPlaybackState.Disconnected -> TrackSelection.Failed(item, SelectionFailure.DISCONNECTED)
                         else -> TrackSelection.None
                     }
@@ -85,7 +80,7 @@ internal class LibrarySelection(
     }
 
     fun retry() {
-        (selection.value as? TrackSelection.Failed)?.let { select(it.item) }
+        (selection.value as? TrackSelection.Failed)?.let { select(it.item, selectedBrowse) }
     }
 }
 

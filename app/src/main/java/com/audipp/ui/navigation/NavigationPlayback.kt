@@ -17,7 +17,6 @@ import com.audipp.domain.model.PlaybackPhase
 import com.audipp.domain.model.PlaybackSnapshot
 import com.audipp.domain.model.QueueEntryId
 import com.audipp.domain.model.SourceRef
-import com.audipp.domain.model.TrackVariant
 import com.audipp.domain.model.TransitionId
 import com.audipp.domain.model.VariantId
 import com.audipp.playback.OutputConfirmationRequest
@@ -34,10 +33,17 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 
 internal sealed interface NavigationPlaybackState {
+    val queueId: String? get() = null
+
     data object Connecting : NavigationPlaybackState
     data object Disconnected : NavigationPlaybackState
     data object Idle : NavigationPlaybackState
-    data class Failed(val domain: ErrorDomain, val entryId: QueueEntryId? = null) : NavigationPlaybackState
+    data class QueueIdle(override val queueId: String) : NavigationPlaybackState
+    data class Failed(
+        val domain: ErrorDomain,
+        val entryId: QueueEntryId? = null,
+        override val queueId: String? = null,
+    ) : NavigationPlaybackState
     data class Current(
         val phase: PlaybackPhase,
         val title: String?,
@@ -53,6 +59,7 @@ internal sealed interface NavigationPlaybackState {
         val seekCommandAvailable: Boolean = false,
         val observedOutput: ObservedOutput = ObservedOutput.Unobserved,
         val entryId: QueueEntryId? = null,
+        override val queueId: String? = null,
     ) : NavigationPlaybackState {
         val seek: SeekState
             get() = when {
@@ -78,6 +85,7 @@ internal sealed interface NavigationPlaybackState {
 
 internal sealed interface PlayRequest {
     data object Accepted : PlayRequest
+    data object Missing : PlayRequest
     data object Disconnected : PlayRequest
     data class Rejected(val domain: ErrorDomain) : PlayRequest
 }
@@ -124,7 +132,7 @@ internal fun List<Int>?.toObservedOutput() = when (this?.size) {
 
 internal data class PlaybackControl(
     val entryId: QueueEntryId,
-    val transitionId: TransitionId,
+    val transitionId: TransitionId?,
     val pause: Boolean,
 )
 
@@ -134,6 +142,9 @@ internal fun PlaybackSnapshot.controlFor(
     preparedTransition: TransitionId? = null,
 ): PlaybackControl? {
     val entry = currentEntryId ?: return null
+    if (phase == PlaybackPhase.IDLE && queue != null && mediaId == null && playPauseAvailable) {
+        return PlaybackControl(entry, transitionId = null, pause = false)
+    }
     // An output revision invalidates the plan without dropping the service's prepared media item.
     val transition = executionPlan?.transitionId ?: preparedTransition ?: return null
     if (entry.value != mediaId || !playPauseAvailable || effectiveSource?.availability != Availability.PLAYABLE) {
@@ -213,10 +224,10 @@ internal class NavigationPlayback(private val context: Context) {
         if (requested.pause) current.pause() else current.play()
     }
 
-    /** Sends the chosen Variant to the service's play entry. Acceptance only means the service started preparing it. */
-    suspend fun play(entryId: QueueEntryId, variant: TrackVariant): PlayRequest {
+    suspend fun playQueue(queueId: String, entryId: QueueEntryId, revision: Long): PlayRequest {
         val current = controller?.takeIf { it.isConnected } ?: return PlayRequest.Disconnected
-        return PlaybackConnection.playLocal(current, entryId, variant).awaitPlayRequest(ContextCompat.getMainExecutor(context))
+        return PlaybackConnection.playQueue(current, queueId, entryId, revision)
+            .awaitPlayRequest(ContextCompat.getMainExecutor(context))
     }
 
     fun seek(positionMs: Long) {
@@ -238,11 +249,15 @@ internal class NavigationPlayback(private val context: Context) {
     private fun MediaController.presentation(): NavigationPlaybackState {
         val snapshot = snapshot() ?: return NavigationPlaybackState.Disconnected
         if (snapshot.phase == PlaybackPhase.ERROR) {
-            return NavigationPlaybackState.Failed(snapshot.error?.domain ?: ErrorDomain.UNKNOWN, snapshot.currentEntryId)
+            return NavigationPlaybackState.Failed(
+                snapshot.error?.domain ?: ErrorDomain.UNKNOWN, snapshot.currentEntryId, snapshot.queue?.queueId,
+            )
         }
-        if (snapshot.currentEntryId == null || snapshot.phase == PlaybackPhase.IDLE) {
-            return NavigationPlaybackState.Idle
+        val queueId = snapshot.queue?.queueId
+        if (snapshot.currentEntryId == null) {
+            return queueId?.let { NavigationPlaybackState.QueueIdle(it) } ?: NavigationPlaybackState.Idle
         }
+        val restored = snapshot.phase == PlaybackPhase.IDLE
         val metadata = if (mediaId() == snapshot.currentEntryId.value && isCommandAvailable(Player.COMMAND_GET_METADATA)) {
             mediaMetadata
         } else {
@@ -251,8 +266,10 @@ internal class NavigationPlayback(private val context: Context) {
         val outputConfirmation = PlaybackConnection.outputConfirmation(sessionExtras)
         return NavigationPlaybackState.Current(
             phase = snapshot.phase,
-            title = metadata?.title?.toString()?.takeIf { it.isNotBlank() },
-            artist = metadata?.artist?.toString()?.takeIf { it.isNotBlank() },
+            title = if (restored) sessionExtras.getString(PlaybackConnection.RESTORED_TITLE)
+                else metadata?.title?.toString()?.takeIf { it.isNotBlank() },
+            artist = if (restored) sessionExtras.getString(PlaybackConnection.RESTORED_ARTIST)
+                else metadata?.artist?.toString()?.takeIf { it.isNotBlank() },
             control = if (outputConfirmation == null) control(snapshot) else null,
             outputConfirmation = outputConfirmation,
             variantId = PlaybackConnection.preparedVariant(sessionExtras),
@@ -263,6 +280,7 @@ internal class NavigationPlayback(private val context: Context) {
             seekCommandAvailable = isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM),
             observedOutput = PlaybackConnection.observedOutputTypes(sessionExtras).toObservedOutput(),
             entryId = snapshot.currentEntryId,
+            queueId = queueId,
         )
     }
 

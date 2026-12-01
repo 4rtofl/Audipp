@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
@@ -60,7 +61,6 @@ import com.audipp.domain.model.PlaybackPhase
 import com.audipp.domain.model.QueueEntryId
 import com.audipp.domain.model.SourceKind
 import com.audipp.domain.model.ThemeMode
-import com.audipp.domain.model.TrackVariant
 import com.audipp.domain.model.VariantId
 import com.audipp.playback.PlaybackConnection
 import com.audipp.ui.AudippApp
@@ -188,12 +188,15 @@ class LibraryUiTest {
     fun aLargeLibraryScrollsByWindowsAndAChosenSongGoesToThePlayEntryAndCanBeRetried() = launched { scenario ->
         val db = memoryLibrary(3_000)
         val scope = CoroutineScope(Dispatchers.Main + Job())
-        val sent = CopyOnWriteArrayList<TrackVariant>()
+        val sent = CopyOnWriteArrayList<Pair<String, List<String>>>()
         var answer: PlayRequest = PlayRequest.Rejected(ErrorDomain.FORMAT_UNSUPPORTED)
         try {
             val browser = LibraryBrowser(db.libraryQueryDao(), scope, SharingStarted.Eagerly)
-            val selection = LibrarySelection(scope, db.libraryDao()::trackVariant,
-                send = { _, variant -> sent += variant; answer },
+            val selection = LibrarySelection(scope,
+                send = { browse, item, _ ->
+                    sent += item.variantId to db.libraryQueryDao().orderedVariantIds(browse.songs(0))
+                    answer
+                },
                 playback = MutableStateFlow(previous), newEntryId = { QueueEntryId("entry-${sent.size}") })
             val state = combine(browser.browse, browser.songs, browser.groups, selection.state, selection.accepted) {
                     b, s, g, sel, accepted ->
@@ -201,7 +204,7 @@ class LibraryUiTest {
             }.stateIn(scope, SharingStarted.Eagerly, LibraryUi())
             val actions = object : LibraryActions {
                 override fun showFrom(firstVisible: Int) = browser.showFrom(firstVisible)
-                override fun select(item: LibraryItem) = selection.select(item)
+                override fun select(item: LibraryItem, browse: LibraryBrowse) = selection.select(item, browse)
                 override fun retrySelection() = selection.retry()
             }
             val text = scenario.show({ state.collectAsState().value }, actions)
@@ -225,8 +228,12 @@ class LibraryUiTest {
                 robot.clickable(node)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
             }
             robot.await(text.getString(R.string.playback_format_unsupported))
-            assertEquals(listOf("v-" + title.removePrefix("Track ")), sent.map { it.variantId.value })
-            assertEquals(Availability.PLAYABLE, sent.single().source.availability)
+            val (selected, ordered) = sent.single()
+            assertEquals("v-" + title.removePrefix("Track "), selected)
+            assertEquals(3_000, ordered.size)
+            assertEquals("v-00000", ordered.first())
+            assertEquals("v-02999", ordered.last())
+            assertTrue(selected in ordered)
 
             answer = PlayRequest.Accepted
             robot.click(text.getString(R.string.retry))
@@ -362,6 +369,8 @@ class LibraryUiTest {
             },
         ))
         val title = "Audipp library fixture"
+        val keyword = "library fixture"
+        val expectedVariants = listOf("library-ui-variant", "library-ui-next")
         try {
             writeSilentWav(uri)
             runBlocking {
@@ -369,8 +378,12 @@ class LibraryUiTest {
                     sources = listOf(SourceEntity("library-ui-source", SourceKind.LOCAL, localUri = uri.toString(),
                         availability = Availability.PLAYABLE, updatedAt = 0)),
                     tracks = listOf(TrackEntity("library-ui-track")),
-                    variants = listOf(VariantEntity("library-ui-variant", "library-ui-track", "library-ui-source",
-                        codec = "WAV", localMetadata = VariantLocalMetadata(container = "WAVE", title = title))),
+                    variants = listOf(
+                        VariantEntity("library-ui-variant", "library-ui-track", "library-ui-source",
+                            codec = "WAV", localMetadata = VariantLocalMetadata(container = "WAVE", title = title)),
+                        VariantEntity("library-ui-next", "library-ui-track", "library-ui-source",
+                            codec = "WAV", localMetadata = VariantLocalMetadata(container = "WAVE", title = "$title next")),
+                    ),
                 ))
             }
             launched { scenario ->
@@ -378,8 +391,16 @@ class LibraryUiTest {
                 robot.click(context.getString(R.string.navigation_library))
                 val search = robot.await("search field") { it.isEditable }
                 assertTrue(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "library fixture")
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, keyword)
                 }))
+                robot.waitUntil("The filtered library contains only the two fixture songs") {
+                    val songs = model.library.songs.value as? LibraryList.Ready ?: return@waitUntil false
+                    model.library.browse.value.keyword == keyword &&
+                        songs.total == expectedVariants.size && songs.rows.map { it.variantId } == expectedVariants
+                }
+                robot.await("The search field shows the applied keyword") {
+                    it.isEditable && it.text?.toString() == keyword
+                }
                 robot.click(title)
                 robot.await(context.getString(R.string.now_playing_collapse))
                 val playing = runBlocking {
@@ -388,6 +409,10 @@ class LibraryUiTest {
                             .first { it.variantId == VariantId("library-ui-variant") && it.phase == PlaybackPhase.PLAYING }
                     }
                 }
+                val queueId = requireNotNull(playing.queueId)
+                val entries = runBlocking { requireNotNull(app.libraryDatabase.queueDao().read(queueId)).entries }
+                assertEquals(expectedVariants, entries.map { it.variantId.value })
+                assertEquals(entries.first().entryId, playing.entryId)
                 robot.waitUntil("The selection clears once the service reports it") { model.selection.value == TrackSelection.None }
 
                 scenario.recreate()
@@ -401,17 +426,44 @@ class LibraryUiTest {
                 runBlocking {
                     val connection = withContext(Dispatchers.Main) { PlaybackConnection.connect(context, object : MediaController.Listener {}) }
                     val controller = connection.get(10, TimeUnit.SECONDS)
-                    withContext(Dispatchers.Main) {
-                        controller.stop()
-                        MediaController.releaseFuture(connection)
+                    try {
+                        withContext(Dispatchers.Main) {
+                            assertTrue(controller.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))
+                            controller.seekTo(29_000)
+                        }
+                        withTimeout(15_000) {
+                            model.playback.filterIsInstance<NavigationPlaybackState.Current>()
+                                .first { it.entryId == entries.last().entryId && it.phase == PlaybackPhase.PLAYING &&
+                                    it.seekCommandAvailable }
+                        }
+                        withContext(Dispatchers.Main) { controller.seekTo(29_000) }
+                        withTimeout(15_000) {
+                            model.playback.first { it == NavigationPlaybackState.QueueIdle(queueId) }
+                        }
+                    } finally {
+                        withContext(Dispatchers.Main) {
+                            controller.stop()
+                            MediaController.releaseFuture(connection)
+                        }
                     }
                 }
             }
         } finally {
-            app.libraryDatabase.openHelper.writableDatabase.apply {
-                execSQL("DELETE FROM track_variants WHERE variant_id = 'library-ui-variant'")
-                execSQL("DELETE FROM tracks WHERE track_id = 'library-ui-track'")
-                execSQL("DELETE FROM sources WHERE source_id = 'library-ui-source'")
+            val database = app.libraryDatabase
+            database.runInTransaction {
+                database.openHelper.writableDatabase.apply {
+                    query("SELECT DISTINCT queue_id FROM queue_items WHERE variant_id = 'library-ui-variant'").use { cursor ->
+                        val queueIds = buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                        for (id in queueIds) {
+                            execSQL("DELETE FROM playback_checkpoint WHERE queue_id = ?", arrayOf(id))
+                            execSQL("DELETE FROM queue_items WHERE queue_id = ?", arrayOf(id))
+                            execSQL("DELETE FROM queues WHERE queue_id = ?", arrayOf(id))
+                        }
+                    }
+                    execSQL("DELETE FROM track_variants WHERE track_id = 'library-ui-track'")
+                    execSQL("DELETE FROM tracks WHERE track_id = 'library-ui-track'")
+                    execSQL("DELETE FROM sources WHERE source_id = 'library-ui-source'")
+                }
             }
             context.contentResolver.delete(uri, null, null)
         }

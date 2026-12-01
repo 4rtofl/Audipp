@@ -115,7 +115,7 @@ internal interface LibraryActions {
     fun sort(field: LibraryField, descending: Boolean) {}
     fun showFrom(firstVisible: Int) {}
     fun retry() {}
-    fun select(item: LibraryItem) {}
+    fun select(item: LibraryItem, browse: LibraryBrowse) {}
     fun retrySelection() {}
     fun addMusic() {}
     fun manageSources() {}
@@ -192,7 +192,7 @@ internal fun LibraryScreen(
                     items(list.total, contentType = { "row" }) { index ->
                         when (val row = list.rowAt(index)) {
                             null -> PendingRow()
-                            is LibraryItem -> SongRow(row, loadArtwork) { actions.select(row) }
+                            is LibraryItem -> SongRow(row, loadArtwork) { actions.select(row, browse) }
                             is LibraryGroup -> GroupRow(row, browse.view, loadArtwork) { actions.open(row) }
                         }
                     }

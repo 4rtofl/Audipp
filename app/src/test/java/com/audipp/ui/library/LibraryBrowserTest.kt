@@ -51,6 +51,21 @@ class LibraryBrowserTest {
             return flow { answer(keyword, offset).collect { rows -> emit(rows.map { QueryRow(it.first, it.second) }) } }
         }
 
+        override suspend fun orderedVariantIds(
+            keyword: String,
+            title: String?, unknownTitle: Boolean,
+            album: String?, unknownAlbum: Boolean,
+            artist: String?, unknownArtist: Boolean,
+            genre: String?, unknownGenre: Boolean,
+            year: Int?, unknownYear: Boolean,
+            format: String?, unknownFormat: Boolean,
+            albumId: String?, unknownAlbumId: Boolean,
+            folderRoot: String?, folderPath: String?, unknownFolder: Boolean,
+            sort: String, descending: Boolean,
+        ): List<String> = error("Unexpected queue query")
+
+        override suspend fun item(variantId: String): LibraryItem? = error("Unexpected item query")
+
         override fun observeGroupRows(grouping: String, keyword: String, descending: Boolean, limit: Int, offset: Int) =
             flowOf(listOf(GroupRow(1, LibraryGroup("album-1", null, "Album", null, 2, "v1")))).also { groupsAsked++ }
     }

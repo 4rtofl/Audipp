@@ -74,6 +74,55 @@ class QueueDaoTest {
     }
 
     @Test
+    fun repeatedUnplayableLibrarySelectionsKeepOnlyTheResumeQueueAndLatestSelection() = runBlocking {
+        val manual = entry("manual")
+        prepareQueue(listOf(manual), current = manual)
+        val resume = entry("resume")
+        dao.createLibraryQueue("library-resume", listOf(resume), 1)
+        val saved = PlaybackCheckpointEntity("library-resume", 0, resume.entryId.value, 500, 2)
+        assertTrue(dao.saveCheckpoint(saved))
+        val playlists = db.playlistDao()
+        val playlistId = "library-playlist"
+        val playlistEntries = listOf(PlaylistEntry("playlist-entry", resume.variantId))
+        assertEquals(PlaylistEditResult.UPDATED, playlists.create(playlistId, "Saved songs", 2))
+        assertEquals(PlaylistEditResult.UPDATED, playlists.replaceEntries(playlistId, 0, playlistEntries, 2))
+        db.libraryDao().markSourceMissing("source", 3)
+
+        repeat(3) { index ->
+            val selection = entry("selection-$index")
+            val queueId = "library-selection-$index"
+            dao.createLibraryQueue(queueId, listOf(selection), index + 4L)
+
+            for (earlier in 0 until index) {
+                assertNull(dao.read("library-selection-$earlier"))
+            }
+            assertEquals(listOf(selection), dao.read(queueId)?.entries)
+            assertEquals(selection.variantId.value, dao.entryVariantId(queueId, selection.entryId.value, 0))
+            assertNull(dao.entryVariantId(queueId, selection.entryId.value, 1))
+            assertEquals(listOf(resume), dao.read(saved.queueId)?.entries)
+            assertEquals(saved, dao.checkpoint())
+        }
+        assertEquals(listOf(manual), dao.read("queue")?.entries)
+        assertEquals(playlistEntries, playlists.read(playlistId)?.entries)
+    }
+
+    @Test
+    fun failedLibraryQueueSaveRollsBackDeletionOfThePreviousSelection() = runBlocking {
+        val manual = entry("manual")
+        prepareQueue(listOf(manual), current = manual)
+        val previous = entry("selection")
+        dao.createLibraryQueue("library-selection", listOf(previous), 2)
+        try {
+            dao.createLibraryQueue("library-failed", listOf(entry("bad", "missing-variant")), 3)
+            fail("Creating the queue must roll back if an item cannot be inserted")
+        } catch (_: SQLiteConstraintException) {
+            assertNull(dao.read("library-failed"))
+        }
+        assertEquals(listOf(previous), dao.read("library-selection")?.entries)
+        assertEquals(checkpoint(manual), dao.checkpoint())
+    }
+
+    @Test
     fun clearRequiresStopForTheCurrentEntryAndRejectsLateCheckpoint() = runBlocking {
         val a = entry("a")
         val b = entry("b")

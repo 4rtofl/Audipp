@@ -4,6 +4,7 @@ import com.audipp.domain.model.Availability
 import com.audipp.domain.model.ExecutionMode
 import com.audipp.domain.model.ExecutionPlan
 import com.audipp.domain.model.PlaybackCapabilities
+import com.audipp.domain.model.PlaybackQueueRef
 import com.audipp.domain.model.PlaybackPhase
 import com.audipp.domain.model.PlaybackSnapshot
 import com.audipp.domain.model.QueueEntryId
@@ -52,6 +53,16 @@ class NavigationPlaybackTest {
         val missing = source.copy(availability = Availability.MISSING)
         assertNull(paused.copy(effectiveSource = missing, executionPlan = plan.copy(source = missing))
             .controlFor(entry.value, true))
+    }
+
+    @Test
+    fun aRestoredQueueEntryCanResumeBeforeAMediaItemIsPrepared() {
+        val restored = PlaybackSnapshot(0, PlaybackPhase.IDLE, currentEntryId = entry, positionMs = 5_000,
+            queue = PlaybackQueueRef("queue", 0))
+        assertEquals(PlaybackControl(entry, transitionId = null, pause = false), restored.controlFor(null, true))
+        assertNull(restored.controlFor(entry.value, true))
+        assertNull(restored.controlFor(null, false))
+        assertNull(restored.copy(currentEntryId = null, positionMs = null).controlFor(null, true))
     }
 
     @Test

@@ -34,6 +34,7 @@ import com.audipp.playback.PlaybackConnection
 import com.audipp.ui.AudippApp
 import com.audipp.ui.formatAndroidVersion
 import com.audipp.ui.library.LibraryActions
+import com.audipp.ui.library.LibraryBrowse
 import com.audipp.ui.library.LibraryUi
 import com.audipp.ui.library.LibraryView
 import com.audipp.ui.navigation.NavigationViewModel
@@ -72,7 +73,7 @@ class MainActivity : ComponentActivity() {
         override fun sort(field: LibraryField, descending: Boolean) = navigation.library.sort(field, descending)
         override fun showFrom(firstVisible: Int) = navigation.library.showFrom(firstVisible)
         override fun retry() = navigation.library.retry()
-        override fun select(item: LibraryItem) = navigation.select(item)
+        override fun select(item: LibraryItem, browse: LibraryBrowse) = navigation.select(item, browse)
         override fun retrySelection() = navigation.retrySelection()
     }
 
