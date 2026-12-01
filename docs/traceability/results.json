@@ -4421,5 +4421,43 @@
     "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。出力のデジタル・アナログ実測と USB DAC は未確認。",
     "evidence": [],
     "limitations": "合否は不明。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "E10-05-sync-pull-server-2026-12-01",
+    "requirement_ids": [
+      "FR-USE-03",
+      "NFR-PRIV-02"
+    ],
+    "test_ids": [
+      "TEST-SYNC-01"
+    ],
+    "commit": "8bc52a2efd91d4a8f9047cadae06043642e4fd2e",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、司令塔が `./gradlew -p server test installDist distTar` を実行し、成功した。一時PostgreSQLを使うサーバー試験は29件、失敗0件。",
+    "evidence": [
+      "司令塔のサーバー検証結果報告（2026-12-01）"
+    ],
+    "limitations": "当該commitのサーバー検証に限定する。実運用・端末結合などの未実施項目は同日の別記録を参照。"
+  },
+  {
+    "case_id": "E10-05-sync-pull-unverified-2026-12-01",
+    "requirement_ids": [
+      "FR-USE-03",
+      "NFR-PRIV-02"
+    ],
+    "test_ids": [
+      "TEST-SYNC-01"
+    ],
+    "commit": "8bc52a2efd91d4a8f9047cadae06043642e4fd2e",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "UNKNOWN",
+    "reason": "2026-12-01時点で、実サーバーへの配備、Android端末との結合、端末個別の失効、端末の未送信データの保持、バックアップからの復旧、負荷と長期の削除記録量は未実施。",
+    "evidence": [],
+    "limitations": "列挙した項目の結果は未確認。"
   }
 ]
