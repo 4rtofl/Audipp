@@ -63,6 +63,7 @@ internal data class RankingEvent(
     val eventId: String,
     val trackId: String,
     val albumId: String?,
+    val artistDisplay: String?,
     val genre: String?,
     val codec: String?,
     val startUtcMs: Long,
@@ -109,7 +110,8 @@ internal abstract class PlaybackHistoryDao {
     @Transaction
     @Query("""
         SELECT e.play_event_id AS eventId, e.track_id AS trackId, v.album_id AS albumId,
-               t.genre, e.codec, e.start_utc_ms AS startUtcMs, e.time_zone AS timeZone, e.qualified
+               $LIBRARY_TAG_ARTIST AS artistDisplay, t.genre, e.codec,
+               e.start_utc_ms AS startUtcMs, e.time_zone AS timeZone, e.qualified
         FROM play_events AS e
         LEFT JOIN tracks AS t ON t.track_id = e.track_id
         LEFT JOIN track_variants AS v ON v.variant_id = e.variant_id AND v.track_id = e.track_id

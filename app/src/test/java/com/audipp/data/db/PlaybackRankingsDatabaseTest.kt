@@ -11,6 +11,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,7 +56,7 @@ class PlaybackRankingsDatabaseTest {
             val provider = event("provider").copy(sourceKind = SourceKind.PROVIDER)
             database.libraryDao().save(LibraryBatch(
                 sources = listOf(SourceEntity("source", SourceKind.LOCAL, updatedAt = 0)),
-                tracks = listOf(TrackEntity(known.trackId, genre = "Jazz")),
+                tracks = listOf(TrackEntity(known.trackId, artistDisplay = "A & B", genre = "Jazz")),
                 albums = listOf(AlbumEntity("album")),
                 variants = listOf(VariantEntity(known.variantId, known.trackId, "source", "album",
                     codec = "changed-codec", sampleRate = 96_000)),
@@ -107,6 +108,47 @@ class PlaybackRankingsDatabaseTest {
             assertTrue(dao.segments(known.id).isEmpty())
             assertEquals(listOf(RankingRow("removed", 1, 0, 1_000)), rankings.allTime(RankingDimension.TRACK))
             assertEquals(listOf(RankingRow("total", 1, 0, 1_000)), rankings.allTime(RankingDimension.PERSONAL_TOTAL))
+        }
+    }
+
+    @Test
+    fun artistRankingUsesTheLibraryDisplayNameForScannedRowsWithoutCredits() = runBlocking {
+        withDatabase { database ->
+            val scanned = event("scanned")
+            val alternate = event("alternate").copy(variantId = "alternate")
+            val noArtistTag = event("no-artist-tag").copy(variantId = "no-artist-tag")
+            val legacy = event("legacy").copy(variantId = "legacy")
+            val artistTag = " A & B; C "
+            database.libraryDao().save(LibraryBatch(
+                sources = listOf(SourceEntity(scanned.sourceId, SourceKind.LOCAL, updatedAt = 0)),
+                tracks = listOf(TrackEntity(scanned.trackId, title = "Scanned", artistDisplay = artistTag)),
+                variants = listOf(
+                    VariantEntity(scanned.variantId, scanned.trackId, scanned.sourceId,
+                        localMetadata = VariantLocalMetadata(container = "FLAC", title = "Scanned", artist = artistTag)),
+                    VariantEntity(alternate.variantId, scanned.trackId, scanned.sourceId,
+                        localMetadata = VariantLocalMetadata(artist = "Alternate artist")),
+                    VariantEntity(noArtistTag.variantId, scanned.trackId, scanned.sourceId,
+                        localMetadata = VariantLocalMetadata(container = "FLAC", title = "Other variant")),
+                    VariantEntity(legacy.variantId, scanned.trackId, scanned.sourceId),
+                ),
+            ))
+            val library = database.libraryQueryDao()
+            assertEquals("A & B; C", library.item(scanned.variantId)?.artist)
+            assertEquals("Alternate artist", library.item(alternate.variantId)?.artist)
+            assertNull(requireNotNull(library.item(noArtistTag.variantId)).artist)
+            assertEquals("A & B; C", library.item(legacy.variantId)?.artist)
+
+            val dao = database.playbackHistoryDao()
+            for (event in listOf(scanned, alternate, noArtistTag, legacy)) {
+                dao.save(event, segment(event, 2_000))
+            }
+            val rankings = PlaybackRankings(database)
+            assertEquals(
+                listOf(RankingRow("A & B; C", 1, 2, 4_000), RankingRow(null, 2, 1, 2_000),
+                    RankingRow("Alternate artist", 2, 1, 2_000)),
+                rankings.allTime(RankingDimension.ARTIST),
+            )
+            assertEquals(listOf(RankingRow(null, 1, 4, 8_000)), rankings.allTime(RankingDimension.GENRE))
         }
     }
 

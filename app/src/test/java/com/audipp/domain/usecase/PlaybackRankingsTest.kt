@@ -104,8 +104,11 @@ class PlaybackRankingsTest {
 
     private fun event(trackId: String, vararg segments: PlaySegmentEntity, qualified: Boolean = true): RankingEvent {
         val first = segments.first()
-        return RankingEvent(trackId, trackId, null, null, null, first.startUtcMs, first.timeZone, qualified,
-            segments.map { it.copy(eventId = trackId) }, emptyList())
+        return RankingEvent(
+            eventId = trackId, trackId = trackId, albumId = null, artistDisplay = null, genre = null, codec = null,
+            startUtcMs = first.startUtcMs, timeZone = first.timeZone, qualified = qualified,
+            segments = segments.map { it.copy(eventId = trackId) }, artistIds = emptyList(),
+        )
     }
 
     private fun segment(listenedMs: Long, start: String = "2025-12-31T14:59:59Z") =

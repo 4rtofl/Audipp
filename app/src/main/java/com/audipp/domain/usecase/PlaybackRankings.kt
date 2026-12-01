@@ -73,7 +73,8 @@ internal suspend fun rankPlayback(
         val eventKeys = when (dimension) {
             RankingDimension.TRACK -> listOf(event.trackId)
             RankingDimension.ALBUM -> listOf(event.albumId)
-            RankingDimension.ARTIST -> if (event.artistIds.isEmpty()) listOf(null) else event.artistIds.distinct()
+            RankingDimension.ARTIST ->
+                if (event.artistIds.isEmpty()) listOf(event.artistDisplay) else event.artistIds.distinct()
             RankingDimension.GENRE -> listOf(event.genre?.takeUnless(String::isBlank))
             RankingDimension.PERSONAL_TOTAL -> listOf("total")
             RankingDimension.CODEC -> listOf(event.codec?.takeUnless(String::isBlank))
