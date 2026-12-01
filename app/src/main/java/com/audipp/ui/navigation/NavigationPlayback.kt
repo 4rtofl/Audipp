@@ -248,12 +248,10 @@ internal class NavigationPlayback(private val context: Context) {
         } else {
             null
         }
-        val title = metadata?.title?.toString()
         val outputConfirmation = PlaybackConnection.outputConfirmation(sessionExtras)
-        // The service seeds the notification with the app name before file metadata is available.
         return NavigationPlaybackState.Current(
             phase = snapshot.phase,
-            title = title?.takeUnless { it.isBlank() || it == context.getString(R.string.app_name) },
+            title = metadata?.title?.toString()?.takeIf { it.isNotBlank() },
             artist = metadata?.artist?.toString()?.takeIf { it.isNotBlank() },
             control = if (outputConfirmation == null) control(snapshot) else null,
             outputConfirmation = outputConfirmation,

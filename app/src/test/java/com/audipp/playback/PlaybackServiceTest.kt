@@ -256,7 +256,9 @@ class PlaybackServiceTest {
         assertFalse(session.player.playWhenReady)
     }
 
+    // The default shadow drains PCM at once, so a paused end seek would end the item.
     @Test
+    @Config(shadows = [ClockedAudioTrack::class])
     fun sessionSeekRequiresMediaAndRejectsOutOfRangePositionsAndKeepsNewestValidSeek() {
         val session = service.onGetSession(ownApp)!!
         val controller = connect(session.token)
@@ -672,6 +674,74 @@ class PlaybackServiceTest {
         } finally {
             database.close()
         }
+    }
+
+    @Test
+    @Config(sdk = [35], shadows = [ClockedAudioTrack::class])
+    fun naturalEndOfASingleItemStopsToIdleAndKeepsTheCompletedAttempt() {
+        val controller = connect(service.onGetSession(ownApp)!!.token)
+        startWav(controller)
+
+        advancePlaybackUntil { PlaybackConnection.snapshot(controller.sessionExtras)?.phase == PlaybackPhase.IDLE }
+        val snapshot = PlaybackConnection.snapshot(controller.sessionExtras)!!
+        assertNull(snapshot.currentEntryId)
+        assertNull(snapshot.error)
+        assertEquals(0, rawPlayer.mediaItemCount)
+        assertEquals(Player.STATE_IDLE, rawPlayer.playbackState)
+
+        val database = LibraryDatabase.open(service)
+        try {
+            val events = mutableListOf<Pair<String, Boolean>>()
+            advancePlaybackUntil {
+                runBlocking(Dispatchers.IO) {
+                    events.clear()
+                    database.openHelper.readableDatabase.query(
+                        "SELECT play_event_id, end_utc_ms IS NOT NULL FROM play_events",
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) events += cursor.getString(0) to (cursor.getInt(1) == 1)
+                    }
+                    events.any { it.second }
+                }
+            }
+            runBlocking {
+                val event = database.playbackHistoryDao().event(events.single().first)!!
+                val segments = database.playbackHistoryDao().segments(event.id)
+                assertEquals(4_000L, segments.maxOf { it.sourceEndMs })
+                assertEquals(segments.sumOf { it.listenedMs }, event.playedMs)
+                assertTrue(event.playedMs.toString(), event.playedMs >= 2_000)
+                assertTrue(event.qualified)
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ClockedAudioTrack::class])
+    fun sessionTitleComesFromTheFileTagAndIsNeverTheAppName() {
+        val session = service.onGetSession(ownApp)!!
+        val controller = connect(session.token)
+        startWav(controller)
+        controller.pause()
+        advancePlaybackUntil { rawPlayer.playbackState == Player.STATE_READY && !rawPlayer.playWhenReady }
+        // The notification is built from the session player; the screens read the controller.
+        assertNull(session.player.mediaMetadata.title)
+        assertNull(controller.mediaMetadata.title)
+
+        val tagged = File(service.cacheDir, "tagged-title.mp4").apply {
+            writeBytes(requireNotNull(PlaybackServiceTest::class.java.getResourceAsStream("/tagged-title.mp4"))
+                .use { it.readBytes() })
+        }
+        registerProvider("tagged", object : DeniedProvider() {
+            override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
+                ParcelFileDescriptor.open(tagged, ParcelFileDescriptor.MODE_READ_ONLY)
+        })
+        val audio = variant().copy(source = variant().source.copy(localDocumentUri = "content://tagged/song"))
+        assertEquals(SessionResult.RESULT_SUCCESS,
+            await(PlaybackConnection.playLocal(controller, QueueEntryId("tagged"), audio)).resultCode)
+        controller.pause()
+        advancePlaybackUntil { controller.mediaMetadata.title?.toString() == "Fixture title" }
+        assertEquals("Fixture title", session.player.mediaMetadata.title.toString())
     }
 
     @Test
