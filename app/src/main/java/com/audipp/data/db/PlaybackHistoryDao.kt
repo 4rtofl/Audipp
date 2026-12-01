@@ -9,6 +9,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Relation
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
@@ -58,6 +59,24 @@ internal data class PlaySegmentEntity(
 
 internal data class RecentPlay(val title: String?, val startUtcMs: Long)
 
+internal data class RankingEvent(
+    val eventId: String,
+    val trackId: String,
+    val albumId: String?,
+    val genre: String?,
+    val codec: String?,
+    val startUtcMs: Long,
+    val timeZone: String,
+    val qualified: Boolean,
+    @Relation(parentColumn = "eventId", entityColumn = "play_event_id")
+    val segments: List<PlaySegmentEntity>,
+    @Relation(
+        parentColumn = "trackId", entityColumn = "track_id", entity = TrackArtistEntity::class,
+        projection = ["artist_id"],
+    )
+    val artistIds: List<String>,
+)
+
 @Dao
 internal abstract class PlaybackHistoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -85,6 +104,18 @@ internal abstract class PlaybackHistoryDao {
         ORDER BY play_events.start_utc_ms DESC, play_events.play_event_id DESC LIMIT 5
     """)
     abstract fun observeRecentPlays(): Flow<List<RecentPlay>>
+
+    // A Provider event has no saved permission scope to check for STATISTICS.
+    @Transaction
+    @Query("""
+        SELECT e.play_event_id AS eventId, e.track_id AS trackId, v.album_id AS albumId,
+               t.genre, e.codec, e.start_utc_ms AS startUtcMs, e.time_zone AS timeZone, e.qualified
+        FROM play_events AS e
+        LEFT JOIN tracks AS t ON t.track_id = e.track_id
+        LEFT JOIN track_variants AS v ON v.variant_id = e.variant_id AND v.track_id = e.track_id
+        WHERE e.source_kind != 'PROVIDER' AND e.played_ms > 0
+    """)
+    abstract suspend fun rankingEvents(): List<RankingEvent>
 
     @Transaction
     open suspend fun save(event: PlayEventEntity, segment: PlaySegmentEntity?) {
