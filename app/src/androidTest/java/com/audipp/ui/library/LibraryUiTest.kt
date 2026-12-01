@@ -369,6 +369,8 @@ class LibraryUiTest {
             },
         ))
         val title = "Audipp library fixture"
+        val keyword = "library fixture"
+        val expectedVariants = listOf("library-ui-variant", "library-ui-next")
         try {
             writeSilentWav(uri)
             runBlocking {
@@ -389,8 +391,16 @@ class LibraryUiTest {
                 robot.click(context.getString(R.string.navigation_library))
                 val search = robot.await("search field") { it.isEditable }
                 assertTrue(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "library fixture")
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, keyword)
                 }))
+                robot.waitUntil("The filtered library contains only the two fixture songs") {
+                    val songs = model.library.songs.value as? LibraryList.Ready ?: return@waitUntil false
+                    model.library.browse.value.keyword == keyword &&
+                        songs.total == expectedVariants.size && songs.rows.map { it.variantId } == expectedVariants
+                }
+                robot.await("The search field shows the applied keyword") {
+                    it.isEditable && it.text?.toString() == keyword
+                }
                 robot.click(title)
                 robot.await(context.getString(R.string.now_playing_collapse))
                 val playing = runBlocking {
@@ -401,7 +411,7 @@ class LibraryUiTest {
                 }
                 val queueId = requireNotNull(playing.queueId)
                 val entries = runBlocking { requireNotNull(app.libraryDatabase.queueDao().read(queueId)).entries }
-                assertEquals(listOf("library-ui-variant", "library-ui-next"), entries.map { it.variantId.value })
+                assertEquals(expectedVariants, entries.map { it.variantId.value })
                 assertEquals(entries.first().entryId, playing.entryId)
                 robot.waitUntil("The selection clears once the service reports it") { model.selection.value == TrackSelection.None }
 
