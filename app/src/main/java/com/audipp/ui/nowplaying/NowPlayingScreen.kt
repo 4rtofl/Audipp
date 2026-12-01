@@ -318,6 +318,7 @@ private fun TransportControls(
         when {
             playback.canSkipPrevious -> R.string.now_playing_next_queue_end
             playback.queueId == null -> R.string.now_playing_skip_unavailable
+            playback.phase == PlaybackPhase.IDLE -> R.string.now_playing_skip_resume_required
             else -> R.string.now_playing_skip_not_ready
         },
     )

@@ -116,6 +116,7 @@
     <string name="now_playing_next">Next</string>
     <string name="now_playing_skip_unavailable">No active playback queue.</string>
     <string name="now_playing_skip_not_ready">Wait until track navigation is available.</string>
+    <string name="now_playing_skip_resume_required">Resume playback to use Previous and Next.</string>
     <string name="now_playing_next_queue_end">This is the last track in the queue.</string>
     <string name="now_playing_detail">Details</string>
     <string name="now_playing_detail_unavailable">There is no track details screen yet.</string>

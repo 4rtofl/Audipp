@@ -207,6 +207,23 @@ class NowPlayingUiTest {
     }
 
     @Test
+    fun restoredQueueExplainsHowToEnableTrackNavigation() {
+        val restored = paused.copy(phase = PlaybackPhase.IDLE, queueId = "restored-queue",
+            control = control.copy(transitionId = null), durationMs = null, seekCommandAvailable = false)
+        for (locale in listOf(Locale.JAPANESE, Locale.ENGLISH)) {
+            launched { scenario ->
+                val text = scenario.show(mutableStateOf<NavigationPlaybackState>(restored), Calls(), Display(locale))
+                robot.click("Fixture title")
+                robot.reach(text.getString(R.string.now_playing_skip_resume_required))
+                for (label in listOf(R.string.now_playing_previous, R.string.now_playing_next)) {
+                    val node = robot.reach(text.getString(label))
+                    assertFalse(generateSequence(node) { it.parent }.any { it.isClickable && it.isEnabled })
+                }
+            }
+        }
+    }
+
+    @Test
     fun skipButtonsFollowSessionAvailabilityAndShowTheEndOfTheQueue() = launched { scenario ->
         val calls = Calls()
         val playingQueue = paused.copy(queueId = "queue", canSkipPrevious = true, canSkipNext = true)
@@ -215,16 +232,16 @@ class NowPlayingUiTest {
         robot.click("Fixture title")
         val previous = text.getString(R.string.now_playing_previous)
         val next = text.getString(R.string.now_playing_next)
-        robot.reach(previous)
         robot.click(previous)
-        robot.reach(next)
         robot.click(next)
-        assertEquals(listOf(true, false), calls.skips)
+        instrumentation.waitForIdleSync()
+        assertEquals("Previous and Next must each dispatch once, in order", listOf(true, false), calls.skips)
 
         instrumentation.runOnMainSync { state.value = playingQueue.copy(canSkipNext = false) }
         robot.reach(text.getString(R.string.now_playing_next_queue_end))
-        val node = robot.reach(next)
-        assertFalse(generateSequence(node) { it.parent }.any { it.isClickable && it.isEnabled })
+        robot.reach("disabled $next at the end of the queue") {
+            it.text?.toString() == next && robot.clickable(it) == null
+        }
     }
 
     @Test
