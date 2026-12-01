@@ -56,7 +56,9 @@ private val PrivateResponses = createApplicationPlugin("PrivateResponses") {
 fun Application.ownershipApi(database: Database, verifier: JWTVerifier) =
     ownershipApi(database, verifier, Semaphore(8))
 
-internal fun Application.ownershipApi(database: Database, verifier: JWTVerifier, syncAdmission: Semaphore) {
+internal fun Application.ownershipApi(
+    database: Database, verifier: JWTVerifier, syncAdmission: Semaphore, cursors: SyncCursorCodec = SyncCursorCodec(),
+) {
     install(PrivateResponses)
     install(ContentNegotiation) { json() }
     install(StatusPages) {
@@ -66,6 +68,7 @@ internal fun Application.ownershipApi(database: Database, verifier: JWTVerifier,
                 is CancellationException -> throw failure
                 is Forbidden -> HttpStatusCode.Forbidden to "forbidden"
                 is SyncConflict -> HttpStatusCode.Conflict to failure.code
+                is SyncCursorExpired -> HttpStatusCode.Gone to "cursor_expired"
                 is PayloadTooLarge -> HttpStatusCode.PayloadTooLarge to "payload_too_large"
                 is SyncBusy -> HttpStatusCode.TooManyRequests to "try_later"
                 is IllegalArgumentException, is SerializationException, is BadRequestException,
@@ -130,6 +133,15 @@ internal fun Application.ownershipApi(database: Database, verifier: JWTVerifier,
                 val id = canonicalUuid(call.parameters["device_id"]!!)
                 val identity = call.principal<Owner>()!!.identity
                 call.respond(database.transaction { database.device(it, database.resolve(it, identity), id) })
+            }
+            get("/v1/sync") {
+                val query = call.request.queryParameters
+                val cursor = if (query.isEmpty()) null else {
+                    require(query.names() == setOf("cursor"))
+                    cursors.decode(requireNotNull(query.getAll("cursor")?.singleOrNull()))
+                }
+                val identity = call.principal<Owner>()!!.identity
+                call.respond(database.pullSync(identity, cursor, cursors))
             }
             post("/v1/sync/batches") {
                 call.checkQuery()

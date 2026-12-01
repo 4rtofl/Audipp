@@ -11,8 +11,8 @@ internal suspend fun Database.pushSync(identity: Identity, batch: SyncBatch): Sy
         val user = resolve(connection, identity, forUpdate = true)
         device(connection, user, batch.deviceId)
         val userId = UUID.fromString(user.user_id)
-        val cloudEnabled by lazy { connection.consentGranted(userId, "cloud_sync") }
-        val historyEnabled by lazy { connection.consentGranted(userId, "history_sync") }
+        val cloudEnabled by lazy { connection.syncConsent(userId, "cloud_sync").granted }
+        val historyEnabled by lazy { connection.syncConsent(userId, "history_sync").granted }
         val historyEpoch by lazy { connection.historyEpoch(userId) }
 
         val results = batch.events.map { event ->
@@ -36,14 +36,18 @@ internal suspend fun Database.pushSync(identity: Identity, batch: SyncBatch): Sy
     }
 }
 
-private fun Connection.consentGranted(userId: UUID, consent: String): Boolean = prepareStatement("""
-    SELECT (payload ->> 'granted')::boolean FROM sync_events
+internal data class SyncConsent(val granted: Boolean, val revision: Long)
+
+internal fun Connection.syncConsent(userId: UUID, consent: String): SyncConsent = prepareStatement("""
+    SELECT (payload ->> 'granted')::boolean, server_revision FROM sync_events
     WHERE user_id = ? AND entity_type = 'consent' AND entity_id = ?
     ORDER BY server_revision DESC LIMIT 1
 """.trimIndent()).use {
     it.setObject(1, userId)
     it.setString(2, consent)
-    it.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+    it.executeQuery().use { rows ->
+        if (rows.next()) SyncConsent(rows.getBoolean(1), rows.getLong(2)) else SyncConsent(false, 0)
+    }
 }
 
 private fun Connection.historyEpoch(userId: UUID): Long = prepareStatement(

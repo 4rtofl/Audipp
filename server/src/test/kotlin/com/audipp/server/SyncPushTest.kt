@@ -16,7 +16,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.serialization.json.*
 import org.junit.*
 import org.junit.Assert.*
+import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 private const val syncPath = "/v1/sync/batches"
 private val trackId = UUID.fromString("62662685-cbf4-44fb-8eaf-0bdcf8862ad8")
@@ -122,7 +124,6 @@ class SyncPushTest {
         }
         assertEquals(HttpStatusCode.BadRequest, client.sendPush(byteArrayOf(-1)).status)
         assertEquals(HttpStatusCode.BadRequest, client.sendPush(syncBatch(device, first), query = "?cursor=obsolete").status)
-        assertEquals(HttpStatusCode.NotFound, client.get("/v1/sync?cursor=obsolete") { bearerAuth(token()) }.status)
 
         val forbidden = client.push(device, first, history(UUID.randomUUID(), source = "provider"))
         assertEquals(HttpStatusCode.Forbidden, forbidden.status)
@@ -304,6 +305,180 @@ class SyncPushTest {
         assertEquals(0L, scalar("SELECT count(*) FROM sync_events"))
         admission.release()
         assertEquals(1, client.push(device, command).revisions().size)
+    }
+
+    @Test fun `pull rejects foreign modified and expired cursors and keeps results private`() = testApplication {
+        val now = AtomicReference(Instant.parse("2026-11-20T07:00:00Z"))
+        application { ownershipApi(database, verifier, Semaphore(8), SyncCursorCodec(now::get)) }
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/v1/sync").status)
+        client.pull().assertError(HttpStatusCode.Forbidden, "forbidden")
+        val alice = client.register()
+        val bob = client.register("bob")
+        client.enableSync(alice)
+        client.enableSync(bob, subject = "bob")
+        val privateEntity = UUID.randomUUID().toString()
+        client.push(alice, profile(privateEntity)).revisions()
+        val cursor = client.pull().page().cursor
+        assertFalse(client.pull(subject = "bob").page().events.any { it["entity_id"]?.jsonPrimitive?.content == privateEntity })
+        client.pull(cursor, subject = "bob").assertError(HttpStatusCode.Forbidden, "forbidden")
+        val modified = (if (cursor.first() == 'A') 'B' else 'A') + cursor.drop(1)
+        client.pull(modified).assertError(HttpStatusCode.Gone, "cursor_expired")
+        client.pull("obsolete").assertError(HttpStatusCode.BadRequest, "invalid_request")
+        for (query in listOf("?cursor=", "?cursor=$cursor&cursor=$cursor", "?user_id=bob")) {
+            client.get("/v1/sync$query") { bearerAuth(token()) }
+                .assertError(HttpStatusCode.BadRequest, "invalid_request")
+        }
+        now.updateAndGet { it.plusSeconds(86_399) }
+        assertTrue(client.pull(cursor).page().events.isEmpty())
+        now.updateAndGet { it.plusSeconds(1) }
+        client.pull(cursor).assertError(HttpStatusCode.Gone, "cursor_expired")
+        assertTrue(client.pull().page().events.any { it.getValue("entity_id").jsonPrimitive.content == privateEntity })
+    }
+
+    @Test fun `pull pages hold the revision ceiling across concurrent writes and timeout retries`() = testApplication {
+        application { ownershipApi(database, verifier) }
+        val reader = client.register()
+        val writer = client.register()
+        val grant = client.push(reader, consent("cloud_sync")).revisions().single()
+        val lastEntity = UUID.randomUUID().toString()
+        val initial = client.push(reader, *Array(99) { profile() }, profile(lastEntity, "original")).revisions()
+
+        val first = client.pull().page()
+        assertEquals(listOf(grant) + initial.take(99), first.revisions)
+        assertTrue(first.hasMore)
+
+        pg.postgresDatabase.connection.use { connection ->
+            connection.autoCommit = false
+            connection.createStatement().use { it.execute("SELECT 1 FROM users FOR UPDATE") }
+            val blocked = client.pull(first.cursor)
+            blocked.assertError(HttpStatusCode.ServiceUnavailable, "temporarily_unavailable")
+            assertEquals("1", blocked.headers[HttpHeaders.RetryAfter])
+            connection.rollback()
+        }
+
+        val update = syncEvent("profile", lastEntity, """{"name":"new"}""", base = initial.last())
+        val next = client.push(writer, update, profile()).revisions()
+        val second = client.pull(first.cursor).page()
+        assertFalse(second.hasMore)
+        assertEquals(listOf(initial.last()), second.revisions)
+        assertEquals("original", second.events.single().getValue("payload").jsonObject.getValue("name").jsonPrimitive.content)
+        assertEquals(second.events, client.pull(first.cursor).page().events)
+
+        val delta = client.pull(second.cursor).page()
+        assertEquals(next, delta.revisions)
+        assertFalse(delta.hasMore)
+        assertTrue(client.pull(delta.cursor).page().events.isEmpty())
+    }
+
+    @Test fun `history erasure during paging requires full sync with retained tombstones and generation`() = testApplication {
+        application { ownershipApi(database, verifier) }
+        val device = client.register()
+        client.enableSync(device, history = true)
+        val owner = UUID.fromString(client.get("/v1/me") { bearerAuth(token()) }.bodyAsText().json()
+            .getValue("user_id").jsonPrimitive.content)
+        val individuallyDeleted = UUID.randomUUID()
+        val globallyDeleted = UUID.randomUUID()
+        client.push(device, history(individuallyDeleted), history(globallyDeleted)).revisions()
+        val checkpoint = client.pull().page().cursor
+
+        val deletedProfile = UUID.randomUUID().toString()
+        val original = client.push(device, profile(deletedProfile), *Array(99) { profile() }).revisions().first()
+        val removal = syncEvent("profile", deletedProfile, "null", base = original, operation = "delete")
+        val removedAt = client.push(device, removal).revisions().single()
+        val partial = client.pull().page()
+        assertTrue(partial.hasMore)
+        assertTrue(partial.events.any { it["entity_id"]?.jsonPrimitive?.content == individuallyDeleted.toString() })
+
+        database.tombstoneHistory(owner, individuallyDeleted)
+        client.pull(partial.cursor).assertError(HttpStatusCode.Gone, "cursor_expired")
+        val beforeEpoch = client.pull().page()
+        assertTrue(beforeEpoch.hasMore)
+        assertEquals(1L, database.advanceHistoryEpoch(owner, 0))
+        client.pull(beforeEpoch.cursor).assertError(HttpStatusCode.Gone, "cursor_expired")
+        val currentHistory = UUID.randomUUID()
+        val currentAt = client.push(device, history(currentHistory, epoch = 1)).revisions().single()
+
+        val first = client.pull().page()
+        assertEquals(100, first.events.size)
+        assertTrue(first.hasMore)
+        val last = client.pull(first.cursor).page()
+        assertFalse(last.hasMore)
+        val events = first.events + last.events
+        assertEquals(105, events.size)
+        val revisions = first.revisions + last.revisions
+        assertEquals(revisions.distinct().sorted(), revisions)
+        assertTrue(original !in revisions)
+        val removed = events.single { it["entity_id"]?.jsonPrimitive?.content == deletedProfile }
+        assertEquals(removedAt, removed.getValue("server_revision").jsonPrimitive.long)
+        assertEquals("delete", removed.getValue("operation").jsonPrimitive.content)
+        assertEquals(JsonNull, removed.getValue("payload"))
+        val tombstone = events.single { it.getValue("type").jsonPrimitive.content == "history_tombstone" }
+        assertEquals(individuallyDeleted.toString(), tombstone.getValue("entity_id").jsonPrimitive.content)
+        assertEquals(setOf("type", "entity_id", "server_revision"), tombstone.keys)
+        val epoch = events.single { it.getValue("type").jsonPrimitive.content == "history_epoch" }
+        assertEquals(1L, epoch.getValue("history_epoch").jsonPrimitive.long)
+        val restoredHistory = events.single { it["entity_type"]?.jsonPrimitive?.content == "history" }
+        assertEquals(currentHistory.toString(), restoredHistory.getValue("entity_id").jsonPrimitive.content)
+        assertEquals(currentAt, restoredHistory.getValue("server_revision").jsonPrimitive.long)
+        assertFalse(events.any { "request_sha256" in it || "device_id" in it })
+
+        val deltaStart = client.pull(checkpoint).page()
+        assertTrue(deltaStart.hasMore)
+        val deltaEnd = client.pull(deltaStart.cursor).page()
+        assertFalse(deltaEnd.hasMore)
+        assertEquals(listOf(removed, tombstone, epoch, restoredHistory), deltaEnd.events)
+        client.push(device, history(individuallyDeleted, epoch = 1)).assertConflict("history_deleted")
+        client.push(device, history(UUID.randomUUID())).assertConflict("history_epoch_conflict")
+    }
+
+    @Test fun `withdrawal blocks continued pull and history regrant requires a new baseline`() = testApplication {
+        application { ownershipApi(database, verifier) }
+        val device = client.register()
+        val (cloud, historyGrant) = client.push(device, consent("cloud_sync"), consent("history_sync")).revisions()
+        client.push(device, history(UUID.randomUUID())).revisions()
+        val before = client.pull().page()
+        client.push(device, *Array(100) { profile() }).revisions()
+        val partial = client.pull().page()
+        assertTrue(partial.hasMore)
+        val revoked = client.push(device, consent("history_sync", granted = false, base = historyGrant)).revisions().single()
+        client.pull(partial.cursor).assertError(HttpStatusCode.Gone, "cursor_expired")
+        client.pull(before.cursor).assertError(HttpStatusCode.Gone, "cursor_expired")
+        val first = client.pull().page()
+        val last = client.pull(first.cursor).page()
+        assertTrue((first.events + last.events).none { it["entity_type"]?.jsonPrimitive?.content == "history" })
+
+        client.push(device, consent("history_sync", base = revoked)).revisions()
+        client.pull(last.cursor).assertError(HttpStatusCode.Gone, "cursor_expired")
+        assertTrue(client.pull().page().events.any { it["entity_type"]?.jsonPrimitive?.content == "history" })
+        client.push(device, consent("cloud_sync", granted = false, base = cloud)).revisions()
+        client.pull().assertError(HttpStatusCode.Forbidden, "forbidden")
+        client.pull(last.cursor).assertError(HttpStatusCode.Forbidden, "forbidden")
+    }
+
+    private suspend fun HttpClient.pull(cursor: String? = null, subject: String = "alice") = get("/v1/sync") {
+        bearerAuth(token(subject))
+        if (cursor != null) parameter("cursor", cursor)
+    }
+
+    private data class Page(val events: List<JsonObject>, val cursor: String, val hasMore: Boolean) {
+        val revisions get() = events.map { it.getValue("server_revision").jsonPrimitive.long }
+    }
+
+    private fun String.json() = Json.parseToJsonElement(this).jsonObject
+
+    private suspend fun HttpResponse.page(): Page {
+        val body = bodyAsText()
+        assertEquals(body, HttpStatusCode.OK, status)
+        assertEquals("no-store", headers[HttpHeaders.CacheControl])
+        val json = body.json()
+        return Page(json.getValue("events").jsonArray.map { it.jsonObject },
+            json.getValue("cursor").jsonPrimitive.content, json.getValue("has_more").jsonPrimitive.boolean)
+    }
+
+    private suspend fun HttpResponse.assertError(expected: HttpStatusCode, code: String) {
+        assertEquals(expected, status)
+        assertEquals("no-store", headers[HttpHeaders.CacheControl])
+        assertEquals("""{"error":"$code"}""", bodyAsText())
     }
 
     private suspend fun HttpClient.register(subject: String = "alice"): UUID = UUID.randomUUID().also { id ->
