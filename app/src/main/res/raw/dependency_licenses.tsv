@@ -1,0 +1,106 @@
+androidx.activity:activity-compose:1.12.2	The Apache Software License, Version 2.0	all
+androidx.activity:activity-ktx:1.12.2	The Apache Software License, Version 2.0	all
+androidx.activity:activity:1.12.2	The Apache Software License, Version 2.0	all
+androidx.annotation:annotation-experimental:1.5.0	The Apache Software License, Version 2.0	all
+androidx.annotation:annotation-jvm:1.10.0	The Apache Software License, Version 2.0	all
+androidx.arch.core:core-common:2.2.0	The Apache Software License, Version 2.0	all
+androidx.arch.core:core-runtime:2.2.0	The Apache Software License, Version 2.0	all
+androidx.autofill:autofill:1.0.0	The Apache Software License, Version 2.0	all
+androidx.collection:collection-jvm:1.5.0	The Apache Software License, Version 2.0	all
+androidx.compose.animation:animation-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.animation:animation-core-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.foundation:foundation-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.foundation:foundation-layout-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.material3:material3-android:1.4.0	The Apache Software License, Version 2.0	all
+androidx.compose.material:material-android:1.10.0	The Apache Software License, Version 2.0	debug
+androidx.compose.material:material-ripple-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.runtime:runtime-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.runtime:runtime-annotation-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.runtime:runtime-retain-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.runtime:runtime-saveable-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.ui:ui-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.ui:ui-geometry-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.ui:ui-graphics-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.ui:ui-text-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.ui:ui-tooling-android:1.10.0	The Apache Software License, Version 2.0	debug
+androidx.compose.ui:ui-tooling-data-android:1.10.0	The Apache Software License, Version 2.0	debug
+androidx.compose.ui:ui-tooling-preview-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.ui:ui-unit-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.compose.ui:ui-util-android:1.10.0	The Apache Software License, Version 2.0	all
+androidx.concurrent:concurrent-futures:1.2.0	The Apache Software License, Version 2.0	all
+androidx.core:core-ktx:1.16.0	The Apache Software License, Version 2.0	all
+androidx.core:core-viewtree:1.0.0	The Apache Software License, Version 2.0	all
+androidx.core:core:1.16.0	The Apache Software License, Version 2.0	all
+androidx.customview:customview-poolingcontainer:1.0.0	The Apache Software License, Version 2.0	all
+androidx.datastore:datastore-android:1.2.1	The Apache Software License, Version 2.0	all
+androidx.datastore:datastore-core-android:1.2.1	The Apache Software License, Version 2.0	all
+androidx.datastore:datastore-core-okio-jvm:1.2.1	The Apache Software License, Version 2.0	all
+androidx.datastore:datastore-preferences-android:1.2.1	The Apache Software License, Version 2.0	all
+androidx.datastore:datastore-preferences-core-android:1.2.1	The Apache Software License, Version 2.0	all
+androidx.datastore:datastore-preferences-external-protobuf:1.2.1	BSD-3-Clause	all
+androidx.datastore:datastore-preferences-proto:1.2.1	The Apache Software License, Version 2.0	all
+androidx.documentfile:documentfile:1.0.0	The Apache Software License, Version 2.0	all
+androidx.dynamicanimation:dynamicanimation:1.0.0	The Apache Software License, Version 2.0	all
+androidx.emoji2:emoji2:1.4.0	The Apache Software License, Version 2.0	all
+androidx.exifinterface:exifinterface:1.3.6	The Apache Software License, Version 2.0	all
+androidx.graphics:graphics-path:1.0.1	The Apache Software License, Version 2.0	all
+androidx.interpolator:interpolator:1.0.0	The Apache Software License, Version 2.0	all
+androidx.legacy:legacy-support-core-utils:1.0.0	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-common-jvm:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-livedata-core-ktx:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-livedata-core:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-livedata:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-process:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-runtime-android:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-runtime-compose-android:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-runtime-ktx-android:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-service:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-viewmodel-android:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.9.4	The Apache Software License, Version 2.0	all
+androidx.lifecycle:lifecycle-viewmodel:2.9.4	The Apache Software License, Version 2.0	all
+androidx.loader:loader:1.0.0	The Apache Software License, Version 2.0	all
+androidx.localbroadcastmanager:localbroadcastmanager:1.0.0	The Apache Software License, Version 2.0	all
+androidx.media3:media3-common:1.11.1	The Apache Software License, Version 2.0	all
+androidx.media3:media3-container:1.11.1	The Apache Software License, Version 2.0	all
+androidx.media3:media3-database:1.11.1	The Apache Software License, Version 2.0	all
+androidx.media3:media3-datasource:1.11.1	The Apache Software License, Version 2.0	all
+androidx.media3:media3-decoder:1.11.1	The Apache Software License, Version 2.0	all
+androidx.media3:media3-exoplayer:1.11.1	The Apache Software License, Version 2.0	all
+androidx.media3:media3-extractor:1.11.1	The Apache Software License, Version 2.0	all
+androidx.media3:media3-session:1.11.1	The Apache Software License, Version 2.0	all
+androidx.media:media:1.7.0	The Apache Software License, Version 2.0	all
+androidx.navigationevent:navigationevent-android:1.0.1	The Apache Software License, Version 2.0	all
+androidx.navigationevent:navigationevent-compose-android:1.0.1	The Apache Software License, Version 2.0	all
+androidx.print:print:1.0.0	The Apache Software License, Version 2.0	all
+androidx.profileinstaller:profileinstaller:1.4.0	The Apache Software License, Version 2.0	all
+androidx.room:room-common-jvm:2.8.5	The Apache Software License, Version 2.0	all
+androidx.room:room-runtime-android:2.8.5	The Apache Software License, Version 2.0	all
+androidx.savedstate:savedstate-android:1.3.2	The Apache Software License, Version 2.0	all
+androidx.savedstate:savedstate-compose-android:1.3.2	The Apache Software License, Version 2.0	all
+androidx.savedstate:savedstate-ktx:1.3.2	The Apache Software License, Version 2.0	all
+androidx.sqlite:sqlite-android:2.6.2	The Apache Software License, Version 2.0	all
+androidx.sqlite:sqlite-framework-android:2.6.2	The Apache Software License, Version 2.0	all
+androidx.startup:startup-runtime:1.2.0	The Apache Software License, Version 2.0	all
+androidx.tracing:tracing:1.2.0	The Apache Software License, Version 2.0	all
+androidx.transition:transition:1.6.0	The Apache Software License, Version 2.0	all
+androidx.versionedparcelable:versionedparcelable:1.1.1	The Apache Software License, Version 2.0	all
+androidx.window:window-core-android:1.5.0	The Apache Software License, Version 2.0	all
+androidx.window:window:1.5.0	The Apache Software License, Version 2.0	all
+com.android.tools:desugar_jdk_libs:2.1.5	GNU General Public License, version 2, with the Classpath Exception	all
+com.google.guava:failureaccess:1.0.2	The Apache Software License, Version 2.0	all
+com.google.guava:guava:33.3.1-android	Apache License, Version 2.0	all
+com.hierynomus:asn-one:0.6.0	The Apache License, Version 2.0	all
+com.hierynomus:smbj:0.13.0	The Apache License, Version 2.0	all
+com.squareup.okhttp3:okhttp-android:5.4.0	The Apache Software License, Version 2.0	all
+com.squareup.okio:okio-jvm:3.17.0	The Apache Software License, Version 2.0	all
+net.engio:mbassador:1.3.0	MIT license	all
+org.bouncycastle:bcprov-jdk18on:1.75	Bouncy Castle Licence	all
+org.jetbrains.kotlin:kotlin-stdlib:2.3.10	Apache-2.0	all
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0	The Apache Software License, Version 2.0	all
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0	The Apache Software License, Version 2.0	all
+org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.10.0	Apache-2.0	all
+org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.10.0	Apache-2.0	all
+org.jetbrains:annotations:23.0.0	The Apache Software License, Version 2.0	all
+org.jspecify:jspecify:1.0.0	The Apache License, Version 2.0	all
+org.slf4j:slf4j-api:2.0.9	MIT License	all
