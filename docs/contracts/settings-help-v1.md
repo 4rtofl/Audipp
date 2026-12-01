@@ -12,10 +12,10 @@
 
 | 記述 | 実装・契約 |
 | --- | --- |
-| 端末での再生を無音で開始して経路を観測する。使用中の経路の変化や切断を検知した場合は一時停止する。確認待ちではプレイヤーの案内に従って接続と音量を確かめる。 | `ObservedAudioOutputProvider`、`OutputSafety`、`PlaybackService`。 [出力経路と安全音量](output-route-v1.md#経路変更と安全音量issue-70) |
+| 端末での再生を無音で開始して経路を観測する。使用中の経路の変化や切断を検知した場合は一時停止する。Audipp は USB DAC 本体の音量を読み取らない。未承認の USB 経路では確認を求める。承認済みの同じ経路で再開すると確認が表示されない場合があるため、再生・再開前に機器本体の音量を確かめるよう案内する。確認待ちではプレイヤーの案内に従って接続と音量を確かめる。 | `ObservedAudioOutputProvider`、`OutputSafety`、`PlaybackService`。 [出力経路と安全音量](output-route-v1.md#経路変更と安全音量issue-70) |
 | ソース形式は音源情報。出力先は再生中に観測した経路の種類で、未観測は不明。出力形式、DAC 実測、Bit-perfect の判定はこれらの表示から得られない。 | `NowPlayingScreen`、`PlaybackService.snapshotExtras`。 [Now Playing](now-playing-v1.md) |
-| 選んだフォルダと音源の参照、曲の情報、キュー、プレイリスト、再開位置、再生履歴を端末内に保存する。音楽ファイルは SAF の参照先から読む。テーマは DataStore に保存する。 | `LibraryDatabase`、`SafLibrary`、`AndroidPreferences`。 [SAF](saf-library-scan.md) · [ライブラリ DB](library-db-v1.md) · [プレイリスト](playlist-db-v3.md) · [再生位置](playback-checkpoint.md) · [再生履歴](history-v1.md) · [設定保存](preferences-v1.md) |
-| UPnP 出力では選んだ LAN に探索を送る。手動指定や接続では機器・サービスの説明を取得し、対応する接続では再生状態を問い合わせる。入力・選択は画面内の状態として扱う。 | `AndroidManifest.xml` の `INTERNET` と LAN 関連権限、`UpnpScreen`、`AndroidUpnpNetwork`、`UpnpControlPoint`。 [UPnP](upnp-v1.md) |
+| 利用者が選ぶのはフォルダ。選んだフォルダと、走査で見つかった音源の参照、曲の情報、キュー、プレイリスト、再開位置、再生履歴を端末内に保存する。音楽ファイルは SAF の参照先から読む。テーマは DataStore に保存する。 | `MainActivity.chooseFolder`、`SafLibrary`、`LibraryDatabase`、`AndroidPreferences`。 [SAF](saf-library-scan.md) · [ライブラリ DB](library-db-v1.md) · [プレイリスト](playlist-db-v3.md) · [再生位置](playback-checkpoint.md) · [再生履歴](history-v1.md) · [設定保存](preferences-v1.md) |
+| UPnP 出力では選んだ LAN に探索要求を送る。機器を選ぶ前に、応答した候補へ順に HTTP で機器の説明を求め、取得できた機器名を一覧に表示する。手動指定では機器の説明を取得する。接続時は機器・サービスの説明を取得し、対応する接続では再生状態を問い合わせる。入力・選択は画面内の状態として扱う。 | `AndroidManifest.xml` の `INTERNET` と LAN 関連権限、`UpnpScreen`、`AndroidUpnpNetwork`、`UpnpRendererAdapter.discover`、`UpnpControlPoint.describe`。 [UPnP](upnp-v1.md) |
 | 再生状態と現在項目の情報をメディアセッションで扱う。Audipp 以外では Android が信頼済みと判定したコントローラーが接続できる。 | `AndroidManifest.xml` の `PlaybackService`、`PlaybackService.SessionCallback.onConnect`。 [標準ローカル再生](local-playback-v1.md) |
 
 ## ライセンス一覧の更新
