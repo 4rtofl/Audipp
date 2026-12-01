@@ -215,6 +215,7 @@ private fun LibraryHeader(library: LibraryUi, notice: LibraryNotice?, actions: L
     FlowRow(
         modifier = Modifier.selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(AudippSpacing.small),
+        verticalArrangement = Arrangement.spacedBy(AudippSpacing.small),
     ) {
         LibraryView.entries.forEach { view ->
             FilterChip(
@@ -243,7 +244,10 @@ private fun LibraryHeader(library: LibraryUi, notice: LibraryNotice?, actions: L
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(AudippSpacing.small)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(AudippSpacing.small),
+        verticalArrangement = Arrangement.spacedBy(AudippSpacing.small),
+    ) {
         if (browse.listsSongs) SortMenu(browse, actions)
         val order = stringResource(if (browse.descending) R.string.library_order_descending else R.string.library_order_ascending)
         TextButton(
