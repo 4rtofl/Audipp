@@ -71,6 +71,7 @@ internal fun NowPlayingScreen(
     onQueue: () -> Unit,
     onTogglePlayback: (PlaybackControl) -> Unit,
     onSeek: (Long) -> Unit,
+    onSkipTrack: (previous: Boolean) -> Unit,
     onConfirmOutput: (OutputConfirmationRequest) -> Unit,
     onRetryPlayback: () -> Unit,
 ) {
@@ -98,7 +99,7 @@ internal fun NowPlayingScreen(
         }
         when (playback) {
             is NavigationPlaybackState.Current -> NowPlayingContent(
-                playback, showOutput, loadArtwork, onTogglePlayback, onSeek, onConfirmOutput,
+                playback, showOutput, loadArtwork, onTogglePlayback, onSeek, onSkipTrack, onConfirmOutput,
             )
             NavigationPlaybackState.Connecting -> Box(Modifier.fillMaxSize().padding(AudippSpacing.extraLarge)) {
                 val label = stringResource(R.string.playback_loading)
@@ -136,6 +137,7 @@ private fun NowPlayingContent(
     loadArtwork: suspend (VariantId, Int) -> Artwork,
     onTogglePlayback: (PlaybackControl) -> Unit,
     onSeek: (Long) -> Unit,
+    onSkipTrack: (previous: Boolean) -> Unit,
     onConfirmOutput: (OutputConfirmationRequest) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -143,7 +145,7 @@ private fun NowPlayingContent(
         // Side by side only when the width allows it and the screen is landscape.
         val sideBySide = maxWidth >= 600.dp && maxWidth > maxHeight
         val details: @Composable (Modifier) -> Unit = {
-            NowPlayingDetails(playback, showOutput, onTogglePlayback, onSeek, onConfirmOutput, it)
+            NowPlayingDetails(playback, showOutput, onTogglePlayback, onSeek, onSkipTrack, onConfirmOutput, it)
         }
         if (sideBySide) {
             // Leave room under the artwork for the placeholder reason.
@@ -185,6 +187,7 @@ private fun NowPlayingDetails(
     showOutput: Boolean,
     onTogglePlayback: (PlaybackControl) -> Unit,
     onSeek: (Long) -> Unit,
+    onSkipTrack: (previous: Boolean) -> Unit,
     onConfirmOutput: (OutputConfirmationRequest) -> Unit,
     modifier: Modifier,
 ) {
@@ -204,9 +207,8 @@ private fun NowPlayingDetails(
             // The prompt is the only way to proceed, so it replaces the play button instead of sitting beside a disabled one.
             // The page already scrolls, so the prompt must not scroll inside it.
             OutputConfirmationPrompt(confirmation, PaddingValues(0.dp), boundedHeight = false) { onConfirmOutput(confirmation) }
-        } else {
-            TransportControls(playback, onTogglePlayback)
         }
+        TransportControls(playback, onTogglePlayback, onSkipTrack)
 
         Column(verticalArrangement = Arrangement.spacedBy(AudippSpacing.extraSmall)) {
             playback.source?.let { source ->
@@ -307,30 +309,46 @@ private fun SeekBar(seek: SeekState, onSeek: (Long) -> Unit) {
 }
 
 @Composable
-private fun TransportControls(playback: NavigationPlaybackState.Current, onTogglePlayback: (PlaybackControl) -> Unit) {
-    val skipReason = stringResource(R.string.now_playing_skip_unavailable)
+private fun TransportControls(
+    playback: NavigationPlaybackState.Current,
+    onTogglePlayback: (PlaybackControl) -> Unit,
+    onSkipTrack: (previous: Boolean) -> Unit,
+) {
+    val skipReason = stringResource(
+        when {
+            playback.canSkipPrevious -> R.string.now_playing_next_queue_end
+            playback.queueId == null -> R.string.now_playing_skip_unavailable
+            else -> R.string.now_playing_skip_not_ready
+        },
+    )
     Column(verticalArrangement = Arrangement.spacedBy(AudippSpacing.small)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(AudippSpacing.small), verticalArrangement = Arrangement.spacedBy(AudippSpacing.small)) {
             TextButton(
-                onClick = {},
-                enabled = false,
-                modifier = Modifier.heightIn(min = AudippSpacing.minimumTouchTarget).semantics { stateDescription = skipReason },
+                onClick = { onSkipTrack(true) },
+                enabled = playback.canSkipPrevious,
+                modifier = Modifier.heightIn(min = AudippSpacing.minimumTouchTarget).semantics {
+                    if (!playback.canSkipPrevious) stateDescription = skipReason
+                },
             ) { Text(stringResource(R.string.now_playing_previous)) }
-            val control = playback.control
-            Button(
-                onClick = { control?.let(onTogglePlayback) },
-                enabled = control != null,
-                modifier = Modifier.heightIn(min = AudippSpacing.minimumTouchTarget),
-            ) {
-                Text(stringResource(if (playback.phase == PlaybackPhase.PLAYING) R.string.playback_pause else R.string.playback_resume))
+            if (playback.outputConfirmation == null) {
+                val control = playback.control
+                Button(
+                    onClick = { control?.let(onTogglePlayback) },
+                    enabled = control != null,
+                    modifier = Modifier.heightIn(min = AudippSpacing.minimumTouchTarget),
+                ) {
+                    Text(stringResource(if (playback.phase == PlaybackPhase.PLAYING) R.string.playback_pause else R.string.playback_resume))
+                }
             }
             TextButton(
-                onClick = {},
-                enabled = false,
-                modifier = Modifier.heightIn(min = AudippSpacing.minimumTouchTarget).semantics { stateDescription = skipReason },
+                onClick = { onSkipTrack(false) },
+                enabled = playback.canSkipNext,
+                modifier = Modifier.heightIn(min = AudippSpacing.minimumTouchTarget).semantics {
+                    if (!playback.canSkipNext) stateDescription = skipReason
+                },
             ) { Text(stringResource(R.string.now_playing_next)) }
         }
-        if (playback.control == null) {
+        if (playback.control == null && playback.outputConfirmation == null) {
             Text(
                 stringResource(
                     if (playback.phase == PlaybackPhase.PLAYING || playback.phase == PlaybackPhase.PAUSED) {
@@ -343,7 +361,9 @@ private fun TransportControls(playback: NavigationPlaybackState.Current, onToggl
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(skipReason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!playback.canSkipPrevious || !playback.canSkipNext) {
+            Text(skipReason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

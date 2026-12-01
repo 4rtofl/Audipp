@@ -149,7 +149,7 @@ class LibraryUiTest {
                                 recentPlays = RecentPlays.Ready(emptyList()), registration = registration,
                                 onAddMusic = { actions.addMusic() }, onRetryScan = {}, onCancelScan = {}, onRetryHistory = {},
                                 onTheme = {}, onRetryTheme = {}, onRetrySources = {}, onRetryPlayback = {},
-                                onTogglePlayback = {}, onConfirmOutput = {}, onSeek = {},
+                                onTogglePlayback = {}, onConfirmOutput = {}, onSeek = {}, onSkipTrack = {},
                                 loadArtwork = loadArtwork,
                                 openNowPlaying = false, onOpenNowPlayingHandled = {},
                                 library = state, libraryActions = actions,

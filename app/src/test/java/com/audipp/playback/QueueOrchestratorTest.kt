@@ -35,6 +35,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -104,6 +105,25 @@ class QueueOrchestratorTest {
             QueueAdvanceResult.QueueEnded,
             advance(orchestrator, c.entryId, trigger = QueueAdvanceTrigger.SKIP_NEXT),
         )
+    }
+
+    @Test
+    fun manualSkipsUseTheShuffledOrderAndOnlyNextWrapsAtTheBoundary() = runBlocking {
+        seedQueue()
+        queues.setPlaybackOrder(queueId, 1, true, QueueRepeatMode.ALL, 3)
+        val stored = requireNotNull(queues.read(queueId))
+        val (first, middle, last) = stored.effectivePlaybackOrder()
+        val navigation = QueueNavigation(stored)
+        val orchestrator = orchestrator()
+
+        assertFalse(navigation.hasPrevious(first.entryId))
+        assertTrue(navigation.hasNext(last.entryId))
+        assertEquals(first, (advance(orchestrator, last.entryId,
+            trigger = QueueAdvanceTrigger.SKIP_NEXT) as QueueAdvanceResult.Ready).entry)
+        assertEquals(middle, (advance(orchestrator, last.entryId,
+            trigger = QueueAdvanceTrigger.SKIP_PREVIOUS) as QueueAdvanceResult.Ready).entry)
+        assertEquals(QueueAdvanceResult.QueueEnded,
+            advance(orchestrator, first.entryId, trigger = QueueAdvanceTrigger.SKIP_PREVIOUS))
     }
 
     @Test

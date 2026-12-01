@@ -74,6 +74,7 @@ class NowPlayingUiTest {
     private class Calls {
         val toggles = CopyOnWriteArrayList<PlaybackControl>()
         val seeks = CopyOnWriteArrayList<Long>()
+        val skips = CopyOnWriteArrayList<Boolean>()
         val confirmations = CopyOnWriteArrayList<OutputConfirmationRequest>()
     }
 
@@ -114,6 +115,7 @@ class NowPlayingUiTest {
                                 onTogglePlayback = { calls.toggles += it },
                                 onConfirmOutput = { calls.confirmations += it },
                                 onSeek = { calls.seeks += it },
+                                onSkipTrack = { calls.skips += it },
                                 loadArtwork = loadArtwork,
                                 openNowPlaying = false, onOpenNowPlayingHandled = {},
                             )
@@ -202,6 +204,27 @@ class NowPlayingUiTest {
             assertFalse(text.getString(label), generateSequence(node) { it.parent }.any { it.isClickable && it.isEnabled })
         }
         robot.reach(text.getString(R.string.now_playing_skip_unavailable))
+    }
+
+    @Test
+    fun skipButtonsFollowSessionAvailabilityAndShowTheEndOfTheQueue() = launched { scenario ->
+        val calls = Calls()
+        val playingQueue = paused.copy(queueId = "queue", canSkipPrevious = true, canSkipNext = true)
+        val state = mutableStateOf<NavigationPlaybackState>(playingQueue)
+        val text = scenario.show(state, calls)
+        robot.click("Fixture title")
+        val previous = text.getString(R.string.now_playing_previous)
+        val next = text.getString(R.string.now_playing_next)
+        robot.reach(previous)
+        robot.click(previous)
+        robot.reach(next)
+        robot.click(next)
+        assertEquals(listOf(true, false), calls.skips)
+
+        instrumentation.runOnMainSync { state.value = playingQueue.copy(canSkipNext = false) }
+        robot.reach(text.getString(R.string.now_playing_next_queue_end))
+        val node = robot.reach(next)
+        assertFalse(generateSequence(node) { it.parent }.any { it.isClickable && it.isEnabled })
     }
 
     @Test

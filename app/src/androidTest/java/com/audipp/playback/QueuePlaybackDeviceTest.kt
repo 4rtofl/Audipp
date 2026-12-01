@@ -2,9 +2,13 @@ package com.audipp.playback
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.media.session.MediaController as PlatformMediaController
+import android.media.session.MediaSession as PlatformMediaSession
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionResult
@@ -121,6 +125,41 @@ class QueuePlaybackDeviceTest {
         notificationAction(androidx.media3.session.R.string.media3_controls_play_description).send()
         val resumed = awaitSnapshot { it.phase == PlaybackPhase.PLAYING }
         assertEquals(paused.executionPlan?.transitionId, resumed.executionPlan?.transitionId)
+        assertSessionAgrees()
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun notificationPlatformTransportAndMediaKeysUseTheSameQueue() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName,
+                "android.permission.POST_NOTIFICATIONS")
+        }
+        val a = entry("a")
+        val b = entry("b")
+        seed(a to 20_000, b to 20_000)
+        assertEquals(SessionResult.RESULT_SUCCESS, play(a).resultCode)
+        awaitSnapshot { it.phase == PlaybackPhase.PLAYING }
+        onMain { controller.pause() }
+        awaitSnapshot { it.phase == PlaybackPhase.PAUSED }
+
+        notificationAction(androidx.media3.session.R.string.media3_controls_seek_to_next_description).send()
+        awaitSnapshot { it.currentEntryId == b.entryId && it.phase == PlaybackPhase.PAUSED }
+        awaitCondition { onMain { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS) } }
+        assertFalse(onMain { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) })
+
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val token = manager.activeNotifications.asSequence()
+            .mapNotNull { it.notification.extras.getParcelable<PlatformMediaSession.Token>(Notification.EXTRA_MEDIA_SESSION) }
+            .first()
+        val platform = PlatformMediaController(context, token)
+        platform.transportControls.skipToPrevious()
+        awaitSnapshot { it.currentEntryId == a.entryId && it.phase == PlaybackPhase.PAUSED }
+        awaitCondition { onMain { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) } }
+
+        assertTrue(platform.dispatchMediaButtonEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT)))
+        platform.dispatchMediaButtonEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT))
+        awaitSnapshot { it.currentEntryId == b.entryId && it.phase == PlaybackPhase.PAUSED }
         assertSessionAgrees()
     }
 

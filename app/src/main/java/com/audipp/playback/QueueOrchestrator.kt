@@ -4,6 +4,7 @@ import com.audipp.data.db.LibraryDao
 import com.audipp.data.db.QueueDao
 import com.audipp.data.db.QueueRepeatMode
 import com.audipp.data.db.StoredQueue
+import com.audipp.domain.model.PlaybackQueueRef
 import com.audipp.domain.model.QueueEntry
 import com.audipp.domain.model.QueueEntryId
 import com.audipp.playback.source.ResolutionContext
@@ -16,7 +17,7 @@ import java.util.Random
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-enum class QueueAdvanceTrigger { NATURAL_END, SKIP_NEXT }
+enum class QueueAdvanceTrigger { NATURAL_END, SKIP_NEXT, SKIP_PREVIOUS }
 enum class UnplayableItemPolicy { ASK, SKIP }
 
 data class UnavailableQueueEntry(val entryId: QueueEntryId, val reason: ResolutionFailure)
@@ -46,6 +47,16 @@ fun StoredQueue.effectivePlaybackOrder(): List<QueueEntry> {
     return shuffled
 }
 
+internal class QueueNavigation(stored: StoredQueue) {
+    val queue = PlaybackQueueRef(stored.queue.queueId, stored.queue.revision)
+    private val indices = stored.effectivePlaybackOrder().mapIndexed { index, entry -> entry.entryId to index }.toMap()
+    private val repeatAll = stored.queue.repeatMode == QueueRepeatMode.ALL
+
+    fun hasPrevious(entryId: QueueEntryId) = indices.getValue(entryId) > 0
+
+    fun hasNext(entryId: QueueEntryId) = repeatAll || indices.getValue(entryId) < indices.size - 1
+}
+
 class QueueOrchestrator(
     private val queues: QueueDao,
     private val library: LibraryDao,
@@ -70,6 +81,7 @@ class QueueOrchestrator(
         val tail = order.drop(currentIndex + 1)
         val candidates = when {
             currentIndex == -1 -> order
+            trigger == QueueAdvanceTrigger.SKIP_PREVIOUS -> order.take(currentIndex).asReversed()
             snapshot.queue.repeatMode == QueueRepeatMode.ONE && trigger == QueueAdvanceTrigger.NATURAL_END ->
                 listOf(order[currentIndex])
             snapshot.queue.repeatMode == QueueRepeatMode.ALL -> tail + order.take(currentIndex + 1)

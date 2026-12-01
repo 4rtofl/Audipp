@@ -15,6 +15,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.audipp.audio.route.OutputSafety
+import com.audipp.audio.route.OutputSafetyState
 import com.audipp.data.db.LibraryBatch
 import com.audipp.data.db.LibraryDatabase
 import com.audipp.data.db.QueueEditResult
@@ -118,6 +120,170 @@ class PlaybackQueueServiceTest {
         assertNull(snapshot().currentEntryId)
         assertEquals(0, rawPlayer.mediaItemCount)
         assertEquals(listOf("a", "b"), opened.distinct())
+    }
+
+    @Test
+    fun manualSkipUsesTheThreeSecondBoundaryAndSavesTheObservedPositionWhilePaused() {
+        seedQueue(mapOf(a to 8_000, b to 8_000))
+        playAndPause(b)
+        advanceUntil { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS) }
+        assertFalse(controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        assertFalse(controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
+        val transition = snapshot().executionPlan?.transitionId
+
+        seekPaused(3_001)
+        controller.seekToPrevious()
+        advanceUntil { snapshot().currentEntryId == b.entryId && snapshot().positionMs == 0L &&
+            checkpoint()?.positionMs == 0L }
+        assertEquals(transition, snapshot().executionPlan?.transitionId)
+
+        seekPaused(3_000)
+        controller.seekToPreviousMediaItem()
+        advanceUntil {
+            snapshot().currentEntryId == a.entryId && snapshot().phase == PlaybackPhase.PAUSED &&
+                controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)
+        }
+        seekPaused(1_000)
+        controller.seekToPrevious()
+        advanceUntil {
+            snapshot().positionMs == 0L && checkpoint()?.entryId == a.entryId.value && checkpoint()?.positionMs == 0L &&
+                controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)
+        }
+        assertEquals(a.entryId, snapshot().currentEntryId)
+        assertFalse(rawPlayer.playWhenReady)
+
+        controller.seekToNextMediaItem()
+        advanceUntil { checkpoint()?.entryId == b.entryId.value && checkpoint()?.positionMs == 0L }
+        assertCheckpoint(b, 0, 1)
+        assertFalse(rawPlayer.playWhenReady)
+
+        restartService()
+        advanceUntil { snapshot().currentEntryId == b.entryId && snapshot().phase == PlaybackPhase.IDLE }
+        assertEquals(0L, snapshot().positionMs)
+        assertFalse(controller.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS))
+        assertFalse(controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+    }
+
+    @Test
+    fun repeatedSkipDuringResolutionAndPauseLeaveOnlyTheRequestedEntryPrepared() {
+        seedQueue(mapOf(a to 30_000, b to 8_000, c to 8_000))
+        val gate = holdNextOpen("b")
+        assertEquals(SessionResult.RESULT_SUCCESS, await(play(a, 1)).resultCode)
+        advanceUntil { rawPlayer.isPlaying && controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) }
+        controller.seekToNext()
+        try {
+            advanceUntil { gate.reached() }
+            controller.seekToNext()
+            controller.pause()
+            advanceUntil { !rawPlayer.playWhenReady }
+        } finally {
+            gate.release()
+        }
+        advanceUntil { snapshot().currentEntryId == b.entryId && snapshot().phase == PlaybackPhase.PAUSED }
+        advanceUntil { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) }
+        assertFalse(rawPlayer.playWhenReady)
+        assertFalse("c" in opened)
+
+        advanceUntil {
+            runBlocking(Dispatchers.IO) {
+                database.openHelper.readableDatabase.query(
+                    "SELECT entry_id FROM play_events WHERE end_utc_ms IS NOT NULL",
+                ).use { cursor -> cursor.moveToNext() && cursor.getString(0) == a.entryId.value }
+            }
+        }
+    }
+
+    @Test
+    fun editingDuringManualResolutionDiscardsTheCandidateAndTheNextPressUsesTheNewOrder() {
+        seedQueue(mapOf(a to 8_000, b to 8_000, c to 8_000))
+        playAndPause(a)
+        advanceUntil { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) }
+        val gate = holdNextOpen("b")
+        controller.seekToNext()
+        try {
+            advanceUntil { gate.reached() && !controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) }
+            assertEquals(QueueEditResult.Updated(2), edit(1, listOf(a, c, b)))
+            advanceUntil { snapshot().queue?.revision == 2L }
+        } finally {
+            gate.release()
+        }
+        advanceUntil { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) }
+        assertEquals(a.entryId, snapshot().currentEntryId)
+
+        controller.seekToNext()
+        advanceUntil { snapshot().currentEntryId == c.entryId && snapshot().phase == PlaybackPhase.PAUSED }
+    }
+
+    @Test
+    fun stopAndASelectionBothSupersedeAnUnresolvedManualSkip() {
+        seedQueue(mapOf(a to 15_000, b to 8_000, c to 15_000))
+        playAndPause(a)
+        advanceUntil { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) }
+        val beforeStop = holdNextOpen("b")
+        controller.seekToNext()
+        try {
+            advanceUntil { beforeStop.reached() }
+            controller.stop()
+            advanceUntil { snapshot().phase == PlaybackPhase.IDLE }
+        } finally {
+            beforeStop.release()
+        }
+        idle(300)
+        assertNull(snapshot().currentEntryId)
+
+        playAndPause(a)
+        advanceUntil { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) }
+        val beforeSelect = holdNextOpen("b")
+        controller.seekToNext()
+        try {
+            advanceUntil { beforeSelect.reached() }
+            assertEquals(SessionResult.RESULT_SUCCESS, await(play(c, 1)).resultCode)
+            advanceUntil {
+                snapshot().currentEntryId == c.entryId && snapshot().phase == PlaybackPhase.PLAYING &&
+                    controller.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)
+            }
+        } finally {
+            beforeSelect.release()
+        }
+        advanceUntil { snapshot().currentEntryId == c.entryId && snapshot().phase == PlaybackPhase.PLAYING }
+        idle(300)
+        assertEquals(c.entryId, snapshot().currentEntryId)
+    }
+
+    @Test
+    fun manualSkipToAnUnavailableEntryShowsItsErrorAndKeepsTheCheckpoint() {
+        seedQueue(mapOf(a to 8_000, b to 8_000, c to 8_000))
+        val position = playAndPause(a)
+        denied += "b"
+        advanceUntil { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) }
+        controller.seekToNext()
+
+        advanceUntil { snapshot().phase == PlaybackPhase.ERROR }
+        assertEquals(b.entryId, snapshot().currentEntryId)
+        assertEquals(ErrorDomain.PERMISSION_DENIED, snapshot().error?.domain)
+        assertFalse("c" in opened)
+        assertCheckpoint(a, position, 1)
+    }
+
+    @Test
+    fun manualSkipWhileOutputConfirmationIsPendingPreparesTheNewEntryWithoutPlaying() {
+        seedQueue(mapOf(a to 12_000, b to 8_000))
+        assertEquals(SessionResult.RESULT_SUCCESS, await(play(a, 1)).resultCode)
+        advanceUntil {
+            service.outputSafety.value == OutputSafetyState.Ready &&
+                controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)
+        }
+        val safety = ReflectionHelpers.getField<OutputSafety>(service, "safety")
+        assertTrue(safety.onRemoved(setOf(1)))
+        advanceUntil { PlaybackConnection.outputConfirmation(controller.sessionExtras) != null }
+        assertFalse(rawPlayer.playWhenReady)
+        assertEquals(0f, PlaybackServiceTest.ClockedAudioTrack.volume, 0f)
+
+        controller.seekToNext()
+        advanceUntil { snapshot().currentEntryId == b.entryId && snapshot().phase == PlaybackPhase.PAUSED }
+        assertTrue(service.outputSafety.value is OutputSafetyState.ConfirmationRequired)
+        assertFalse(rawPlayer.playWhenReady)
+        assertFalse(rawPlayer.isPlaying)
     }
 
     @Test
@@ -533,6 +699,16 @@ class PlaybackQueueServiceTest {
         val paused = snapshot().positionMs!!
         advanceUntil { checkpoint()?.positionMs?.let { kotlin.math.abs(it - paused) <= 100 } == true }
         return checkpoint()!!.positionMs!!
+    }
+
+    private fun seekPaused(positionMs: Long) {
+        advanceUntil { controller.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) }
+        controller.seekTo(positionMs)
+        advanceUntil {
+            rawPlayer.playbackState == Player.STATE_READY && snapshot().phase == PlaybackPhase.PAUSED &&
+                snapshot().positionMs == positionMs && checkpoint()?.positionMs == positionMs &&
+                controller.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)
+        }
     }
 
     private fun assertCheckpoint(entry: QueueEntry, positionMs: Long, revision: Long) {

@@ -90,6 +90,7 @@ class PlaybackService : MediaLibraryService() {
     internal val outputSafety get() = safety.state
     private var mediaSession: MediaLibrarySession? = null
     private lateinit var player: ExoPlayer
+    private lateinit var sessionPlayer: SessionPlayer
     private lateinit var playback: LocalPlayback
     private lateinit var historyJournal: PlaybackHistoryJournal
     private lateinit var audioManager: AudioManager
@@ -108,6 +109,8 @@ class PlaybackService : MediaLibraryService() {
     private var seekCheckpoint = false
     private var queueWatch: Job? = null
     private var watchedQueue: String? = null
+    private var queueNavigation: QueueNavigation? = null
+    private var skippingFrom: TransitionId? = null
     private var playWhenPrepared = true
     private var unregisterModeListener: (() -> Unit)? = null
     private val clockReceiver = object : BroadcastReceiver() {
@@ -193,48 +196,7 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
         })
-        val sessionPlayer = object : ForwardingSimpleBasePlayer(player) {
-            override fun getState(): State {
-                val state = super.getState()
-                val error = state.playerError
-                val commands = if (seekableDuration() == null) state.availableCommands.buildUpon()
-                    .remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM).build() else state.availableCommands
-                return state.buildUpon().setAvailableCommands(commands).setPlayerError(error?.let {
-                    PlaybackException("LOCAL_PLAYBACK_FAILURE", null, it.errorCode)
-                }).build()
-            }
-
-            override fun handleStop(): ListenableFuture<*> {
-                acceptedCommand = ++commandCount
-                stopPlayback()
-                return Futures.immediateVoidFuture()
-            }
-
-            override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-                if (!playWhenReady) {
-                    if (playback.snapshot.value.phase == PlaybackPhase.RESOLVING) stopPlayback()
-                    else pauseForInterruption()
-                } else if (canRequestPlay() && safety.canPlay()) {
-                    player.play()
-                } else {
-                    resumeRestored()
-                }
-                return Futures.immediateVoidFuture()
-            }
-
-            override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
-                if (seekCommand != Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) {
-                    return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
-                }
-                val duration = seekableDuration()
-                if (mediaItemIndex == player.currentMediaItemIndex && duration != null && positionMs in 0..duration) {
-                    seekCheckpoint = true
-                    playback.onSeekRequested()
-                    player.seekTo(positionMs)
-                }
-                return Futures.immediateVoidFuture()
-            }
-        }
+        sessionPlayer = SessionPlayer(player)
         mediaSession = MediaLibrarySession.Builder(this, sessionPlayer, SessionCallback())
             .setSessionActivity(PendingIntent.getActivity(this, 0,
                 Intent(this, MainActivity::class.java).setAction(PlaybackConnection.ACTION_OPEN_NOW_PLAYING)
@@ -278,7 +240,7 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             checkpoints.lastWrite.collect {
                 if (it?.outcome == CheckpointWriteOutcome.STALE_QUEUE &&
-                    it.checkpoint.queueId == playback.queue?.queueId) reconcileQueue()
+                    it.checkpoint.queueId == playback.queue?.queueId) reconcileQueue(resendCheckpoint = true)
             }
         }
         scope.launch {
@@ -346,10 +308,86 @@ class PlaybackService : MediaLibraryService() {
             player.duration.takeUnless { it == C.TIME_UNSET }, seekableDuration() != null,
             player.playbackParameters.speed.toDouble(), System.currentTimeMillis(),
             routeMonitor.snapshot.value.route.routeId, clockChanged)
-        if (phase == LocalEnginePhase.ENDED && advancedFrom != transition) {
+        if (phase == LocalEnginePhase.ENDED && advancedFrom != transition && skippingFrom != transition) {
             advancedFrom = transition
             advanceQueue(transition)
         }
+    }
+
+    private fun skipNavigation(): QueueNavigation? {
+        val transition = currentTransition()
+        if (skippingFrom == transition || player.playbackState != Player.STATE_READY ||
+            !playback.isCurrentTransition(transition)
+        ) return null
+        return queueNavigation?.takeIf { it.queue == playback.queue }
+    }
+
+    private fun skip(previous: Boolean) {
+        val navigation = skipNavigation() ?: return
+        val entryId = playback.snapshot.value.currentEntryId ?: return
+        val positionMs = player.currentPosition
+        if (previous && (positionMs > PREVIOUS_THRESHOLD_MS || !navigation.hasPrevious(entryId))) {
+            acceptedCommand = ++commandCount
+            if (safety.state.value is OutputSafetyState.ConfirmationRequired) player.pause()
+            if (positionMs > 0) seekCurrent(0)
+            return
+        }
+        if (!previous && !navigation.hasNext(entryId)) return
+
+        acceptedCommand = ++commandCount
+        val queue = navigation.queue
+        val transition = currentTransition() ?: return
+        val trigger = if (previous) QueueAdvanceTrigger.SKIP_PREVIOUS else QueueAdvanceTrigger.SKIP_NEXT
+        skippingFrom = transition
+        preparation?.cancel()
+        preparation = scope.launch {
+            try {
+                var context = playback.resolutionContext
+                suspend fun search() = orchestrator.advance(queue.queueId, entryId, trigger,
+                    UnplayableItemPolicy.ASK, context)
+                var result = search()
+                if (result == QueueAdvanceResult.Cancelled && playback.isCurrentTransition(transition)) {
+                    context = playback.resolutionContext
+                    result = search()
+                }
+                if (queues.revision(queue.queueId) != queue.revision ||
+                    playback.resolutionContext != context || !playback.isCurrentTransition(transition)
+                ) return@launch
+                updateEngineSnapshot()
+                if (!playback.isCurrentTransition(transition)) return@launch
+                when (result) {
+                    is QueueAdvanceResult.Ready -> {
+                        stoppedSample = null
+                        playWhenPrepared = player.playWhenReady
+                        playback.startResolvedQueueEntry(result.entry.entryId, queue, result.source)
+                    }
+                    is QueueAdvanceResult.RequiresUserAction ->
+                        playback.fail(result.failure.reason.toPlaybackError(), result.failure.entryId)
+                    is QueueAdvanceResult.TimedOut ->
+                        playback.fail(ResolutionFailure.TIMEOUT.toPlaybackError(), result.entryId)
+                    else -> Unit
+                }
+            } catch (_: SQLiteException) {
+                if (playback.isCurrentTransition(transition)) {
+                    playback.fail(playbackError(ErrorDomain.DATABASE, "QUEUE_READ_FAILED", true))
+                }
+            } finally {
+                if (skippingFrom == transition) {
+                    skippingFrom = null
+                    sessionPlayer.refreshCommands()
+                    // The old item may have ended while its replacement was being resolved.
+                    if (isActive && currentTransition() == transition && player.playbackState == Player.STATE_ENDED) {
+                        updateEngineSnapshot()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun seekCurrent(positionMs: Long) {
+        seekCheckpoint = true
+        playback.onSeekRequested()
+        player.seekTo(positionMs)
     }
 
     // Each item is prepared after the previous one ends.
@@ -420,33 +458,36 @@ class PlaybackService : MediaLibraryService() {
     private fun watchQueue(queueId: String?) {
         queueWatch?.cancel()
         watchedQueue = queueId
+        queueNavigation = null
         if (queueId == null) return
         queueWatch = scope.launch {
-            queues.observeRevision(queueId).collect { if (it != playback.queue?.revision) reconcileQueue() }
+            queues.observeRevision(queueId).collect { revision ->
+                if (revision != queueNavigation?.queue?.revision || revision != playback.queue?.revision) reconcileQueue()
+            }
         }
     }
 
     /** Follows a committed edit: the current entry must remain, and checkpoints move to the new revision. */
-    private fun reconcileQueue() {
-        scope.launch {
-            val queueId = playback.queue?.queueId ?: return@launch
-            val stored = queues.read(queueId)
-            if (playback.queue?.queueId != queueId) return@launch
-            val entries = stored?.entries.orEmpty()
-            val current = playback.snapshot.value.currentEntryId
-            // The DAO checks only the saved checkpoint entry, which can lag behind the player.
-            if (current != null && entries.none { it.entryId == current }) stopPlayback(saveStop = false)
-            stored ?: return@launch
-            playback.onQueueRevision(stored.queue.revision)
-            val stopped = stoppedSample
-            if (stopped == null) {
-                checkpointSample(playback.snapshot.value)?.let(checkpoints::saveConfirmed)
-            } else if (entries.any { it.entryId == stopped.snapshot.currentEntryId }) {
-                stoppedSample = stopped.copy(queueRevision = stored.queue.revision)
-                checkpoints.saveConfirmed(stoppedSample!!)
-            } else {
-                stoppedSample = null
-            }
+    private suspend fun reconcileQueue(resendCheckpoint: Boolean = false) {
+        val queue = playback.queue ?: return
+        val stored = queues.read(queue.queueId)
+        if (playback.queue != queue) return
+        val entries = stored?.entries.orEmpty()
+        val current = playback.snapshot.value.currentEntryId
+        // The DAO checks only the saved checkpoint entry, which can lag behind the player.
+        if (current != null && entries.none { it.entryId == current }) stopPlayback(saveStop = false)
+        queueNavigation = stored?.let(::QueueNavigation)
+        if (stored != null) playback.onQueueRevision(stored.queue.revision)
+        sessionPlayer.refreshCommands()
+        if (stored == null || (stored.queue.revision == queue.revision && !resendCheckpoint)) return
+        val stopped = stoppedSample
+        if (stopped == null) {
+            checkpointSample(playback.snapshot.value)?.let(checkpoints::saveConfirmed)
+        } else if (entries.any { it.entryId == stopped.snapshot.currentEntryId }) {
+            stoppedSample = stopped.copy(queueRevision = stored.queue.revision)
+            checkpoints.saveConfirmed(stoppedSample!!)
+        } else {
+            stoppedSample = null
         }
     }
 
@@ -545,6 +586,62 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private inner class SessionPlayer(private val enginePlayer: ExoPlayer) : ForwardingSimpleBasePlayer(enginePlayer) {
+        fun refreshCommands() = invalidateState()
+
+        override fun getState(): State {
+            val state = super.getState()
+            val error = state.playerError
+            val navigation = skipNavigation()
+            val entryId = playback.snapshot.value.currentEntryId
+            val hasNext = navigation != null && entryId != null && navigation.hasNext(entryId)
+            val commands = state.availableCommands.buildUpon()
+                .removeAll(Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .addIf(Player.COMMAND_SEEK_TO_PREVIOUS, navigation != null)
+                .addIf(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, navigation != null)
+                .addIf(Player.COMMAND_SEEK_TO_NEXT, hasNext)
+                .addIf(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, hasNext)
+            if (seekableDuration() == null) commands.remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            return state.buildUpon().setAvailableCommands(commands.build()).setPlayerError(error?.let {
+                PlaybackException("LOCAL_PLAYBACK_FAILURE", null, it.errorCode)
+            }).build()
+        }
+
+        override fun handleStop(): ListenableFuture<*> {
+            acceptedCommand = ++commandCount
+            stopPlayback()
+            return Futures.immediateVoidFuture()
+        }
+
+        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+            if (!playWhenReady) {
+                if (playback.snapshot.value.phase == PlaybackPhase.RESOLVING) stopPlayback()
+                else pauseForInterruption()
+            } else if (canRequestPlay() && safety.canPlay()) {
+                enginePlayer.play()
+            } else {
+                resumeRestored()
+            }
+            return Futures.immediateVoidFuture()
+        }
+
+        override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+            when (seekCommand) {
+                Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> skip(previous = true)
+                Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> skip(previous = false)
+                Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> {
+                    val duration = seekableDuration()
+                    if (mediaItemIndex == enginePlayer.currentMediaItemIndex && duration != null && positionMs in 0..duration) {
+                        seekCurrent(positionMs)
+                    }
+                }
+                else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+            }
+            return Futures.immediateVoidFuture()
+        }
+    }
+
     internal inner class SessionCallback : MediaLibrarySession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo):
             MediaSession.ConnectionResult {
@@ -564,6 +661,8 @@ class PlaybackService : MediaLibraryService() {
                 .setSessionExtras(if (ownApp) snapshotExtras() else Bundle.EMPTY)
                 .setAvailablePlayerCommands(Player.Commands.Builder().addAll(
                     Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
                     Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_METADATA,
                 ).build()).build()
         }
@@ -694,6 +793,7 @@ class PlaybackService : MediaLibraryService() {
     private companion object {
         const val ROOT = "audipp-root"
         const val STALE_QUEUE = "STALE_QUEUE_REVISION"
+        const val PREVIOUS_THRESHOLD_MS = 3_000L
     }
 }
 
