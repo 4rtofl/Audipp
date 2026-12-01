@@ -4421,5 +4421,41 @@
     "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。出力のデジタル・アナログ実測と USB DAC は未確認。",
     "evidence": [],
     "limitations": "合否は不明。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "E09-02-rankings-gradle-2026-12-01",
+    "requirement_ids": [
+      "FR-USE-02"
+    ],
+    "test_ids": [
+      "TEST-STATS-01"
+    ],
+    "commit": "766ccfa1357d0912fdd65eaf23a5960d8b082e34",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01 に司令塔が ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug を実行し、成功した。単体試験は今回追加した試験を含む 622 件で、失敗 0 件、スキップ 1 件。",
+    "evidence": [
+      "司令塔からの Gradle 実行結果の報告（2026-12-01、Issue #111）"
+    ],
+    "limitations": "PASS の範囲は指定の Gradle タスク。端末 ID とサンプルレートは履歴に保存されず不明区分となり、ハイレゾ判定は保留。Provider 履歴は統計用途の許諾を対応付けられないため集計対象外。SAF 走査はジャンルを読み取らず、ライブラリに値がなければ不明区分となる。"
+  },
+  {
+    "case_id": "E09-02-rankings-device-and-volume-2026-12-01",
+    "requirement_ids": [
+      "FR-USE-02"
+    ],
+    "test_ids": [
+      "TEST-STATS-01"
+    ],
+    "commit": "766ccfa1357d0912fdd65eaf23a5960d8b082e34",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01 時点で、実機確認、計装試験、大量履歴での性能・メモリ計測は未実施。",
+    "evidence": [],
+    "limitations": "実機・計装での動作と、大量履歴での処理性能・メモリ使用量は未確認。"
   }
 ]
