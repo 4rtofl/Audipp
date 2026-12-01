@@ -6,7 +6,7 @@
 
 `PlaybackConnection.playQueue(controller, queueId, entryId, queueRevision)` で、保存済みキューの項目を再生する。Service は DB からキューを読み、渡された revision がコミット済みの revision と一致し、項目がそのキューにある場合だけ開始する。一致しなければ `ERROR_INVALID_STATE` と `STALE_QUEUE_REVISION` を返す。照合に通るまでは、再生中の曲にも、進行中の準備や自然終了の前進にも手を触れない。照合を待つあいだに、後から届いた別の再生要求（照合に通ったもの）や Stop があれば、先の要求は取り消し（`INFO_CANCELLED`）にする。選択版の行がなければ `SOURCE_MISSING` を返す。
 
-既存の `playLocal(controller, entryId, variant)` はそのまま残す。キューを持たない 1 曲の再生で、自然終了後は従来どおり `ADVANCING` のまま止まり、チェックポイントを保存しない。
+既存の `playLocal(controller, entryId, variant)` はそのまま残す。キューを持たない 1 曲の再生で、チェックポイントを保存しない。次の項目がないため、自然終了はキューの末尾（`QueueEnded`）と同じく停止して IDLE にする（[#220](https://github.com/4rtofl/Audipp/issues/220)）。再生履歴の試行は、停止の前に自然終了として確定する。
 
 `PlaybackSnapshot.queue` は、現在の再生が属するキューの ID と revision を示す。キューの再生では、曲の開始時、編集の反映時、停止後に値が入る。`playLocal` では `null` になる。
 

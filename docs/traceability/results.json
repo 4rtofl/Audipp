@@ -4093,5 +4093,333 @@
       "docs/contracts/queue-session-v1.md"
     ],
     "limitations": "エミュレーターの画面 OFF の試験は wake lock と foreground service の状態を検査しておらず、この条件の代わりにならない。#82 の先行準備か実機試験で確認する。"
+  },
+  {
+    "case_id": "S25-library-registration-2026-12-01",
+    "requirement_ids": [
+      "FR-SRC-02",
+      "FR-SRC-05"
+    ],
+    "test_ids": [
+      "TEST-LIB-01",
+      "TEST-LIB-02"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。Claude Code が ADB で操作し、MediaSession と画面の状態で判定した。インストール、コールド起動、SAF でのフォルダ登録 7/7、曲・アルバム一覧、埋め込みアートを確認した。",
+    "evidence": [
+      "親セッションが報告した S25 の実機確認（2026-12-01、ADB 操作と MediaSession・画面の状態）"
+    ],
+    "limitations": "確認したのは記載した操作だけで、試験ファミリー全体の合格ではない。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-formats-playing-2026-12-01",
+    "requirement_ids": [
+      "FR-SRC-04"
+    ],
+    "test_ids": [
+      "TEST-FORMAT-01"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。Claude Code が ADB で操作し、MediaSession と画面の状態で判定した。生成した試験音源（ピーク約 -33 dBFS）の FLAC 16/44.1、FLAC 24/96、FLAC 24/44.1、MP3、AAC(M4A)、Opus、WAV 24/48 が PLAYING になった。",
+    "evidence": [
+      "親セッションが報告した S25 の実機確認（2026-12-01、ADB 操作と MediaSession・画面の状態）"
+    ],
+    "limitations": "形式の表示は音源情報で、出力の実測ではない。PLAYING は音声が出力に届いた測定ではない。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-transport-background-2026-12-01",
+    "requirement_ids": [
+      "FR-PLY-01",
+      "FR-PLY-02"
+    ],
+    "test_ids": [
+      "TEST-PLY-01",
+      "TEST-PLY-02"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。Claude Code が ADB で操作し、MediaSession と画面の状態で判定した。一時停止、再開、シーク、ホームへ戻った状態での再生、メディアキーの pause/play、mediaPlayback の foreground service を確認した。",
+    "evidence": [
+      "親セッションが報告した S25 の実機確認（2026-12-01、ADB 操作と MediaSession・画面の状態）"
+    ],
+    "limitations": "前後の曲、リピート、シャッフル、ロック画面は含まない。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-screen-off-usb-powered-2026-12-01",
+    "requirement_ids": [
+      "FR-PLY-02"
+    ],
+    "test_ids": [
+      "TEST-PLY-02"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。Claude Code が ADB で操作し、MediaSession と画面の状態で判定した。USB 給電中に画面を消して65秒間、再生位置が進み、ExoPlayer と AudioMix の wake lock を保持した。",
+    "evidence": [
+      "親セッションが報告した S25 の実機確認（2026-12-01、ADB 操作と MediaSession・画面の状態）"
+    ],
+    "limitations": "電池駆動の長時間と、画面オフ中の曲の切り替えは未確認。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-history-no-crash-2026-12-01",
+    "requirement_ids": [
+      "FR-USE-01"
+    ],
+    "test_ids": [
+      "TEST-HIST-01"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。Claude Code が ADB で操作し、MediaSession と画面の状態で判定した。再生履歴が記録され、確認中にクラッシュログはなかった。",
+    "evidence": [
+      "親セッションが報告した S25 の実機確認（2026-12-01、ADB 操作と MediaSession・画面の状態）"
+    ],
+    "limitations": "聴取時間と回数判定の精度、削除は確認していない。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-audible-output-2026-12-01",
+    "requirement_ids": [
+      "FR-PLY-01"
+    ],
+    "test_ids": [
+      "TEST-PLY-01"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。利用者が手動で確認した。実際に音が出た。",
+    "evidence": [
+      "親セッションが報告した利用者の S25 手動確認（2026-12-01）"
+    ],
+    "limitations": "出力のデジタル・アナログ実測はしていない。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-interruptions-user-2026-12-01",
+    "requirement_ids": [
+      "FR-PLY-03"
+    ],
+    "test_ids": [
+      "TEST-PLY-02"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。利用者が手動で確認した。イヤホンを外すと一時停止した。SoundAssistant のマルチサウンドをオフにした状態では、他の音楽アプリを再生すると一時停止した。",
+    "evidence": [
+      "親セッションが報告した利用者の S25 手動確認（2026-12-01）"
+    ],
+    "limitations": "マルチサウンドをオンにすると停止しないが、端末側の設定が同時再生を許可しているためとみられる（推定）。着信とイヤホン再接続後は未確認。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-notification-buttons-user-2026-12-01",
+    "requirement_ids": [
+      "FR-PLY-02"
+    ],
+    "test_ids": [
+      "TEST-PLY-02"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。利用者が手動で確認した。通知のボタンが効いた。",
+    "evidence": [
+      "親セッションが報告した利用者の S25 手動確認（2026-12-01）"
+    ],
+    "limitations": "ロック画面のボタンは未確認。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-title-missing-2026-12-01",
+    "requirement_ids": [
+      "FR-UI-06"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "FAIL",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。曲名が表示されなかった（#219）。",
+    "evidence": [
+      "https://github.com/4rtofl/Audipp/issues/219"
+    ],
+    "limitations": "修正後の実機確認は、この記録に含まない。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-single-item-end-stuck-2026-12-01",
+    "requirement_ids": [
+      "FR-PLY-01",
+      "FR-UI-02"
+    ],
+    "test_ids": [
+      "TEST-PLY-01",
+      "TEST-UI-01"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "FAIL",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。曲の終了後に「再生を準備中」で止まった（#220）。",
+    "evidence": [
+      "https://github.com/4rtofl/Audipp/issues/220"
+    ],
+    "limitations": "修正後の実機確認は、この記録に含まない。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-wav-info-tags-2026-12-01",
+    "requirement_ids": [
+      "FR-SRC-05"
+    ],
+    "test_ids": [
+      "TEST-LIB-02"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "FAIL",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。WAV の INFO タグが読まれなかった（#221）。",
+    "evidence": [
+      "https://github.com/4rtofl/Audipp/issues/221"
+    ],
+    "limitations": "この記録の時点で修正していない。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-toggle-wrap-spacing-2026-12-01",
+    "requirement_ids": [
+      "FR-UI-01"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "FAIL",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。切替ボタンの折返しで隙間がなかった（#222）。",
+    "evidence": [
+      "https://github.com/4rtofl/Audipp/issues/222"
+    ],
+    "limitations": "この記録の時点で修正していない。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-queue-not-connected-to-ui-2026-12-01",
+    "requirement_ids": [
+      "FR-PLY-01",
+      "FR-PLY-04"
+    ],
+    "test_ids": [
+      "TEST-PLY-01",
+      "TEST-RESTORE-01"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "FAIL",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。画面は playLocal だけを使うため、次の曲へ自動で進まず、強制終了後に再生位置が復元されなかった。",
+    "evidence": [
+      "親セッションが報告した S25 の実機確認（2026-12-01）"
+    ],
+    "limitations": "キュー再生を画面につなぐ Issue はこれから作成する。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-reconnect-safety-2026-12-01",
+    "requirement_ids": [
+      "FR-PLY-03",
+      "FR-AUD-08"
+    ],
+    "test_ids": [
+      "TEST-PLY-02",
+      "TEST-AUD-03"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。イヤホン再接続後に自動で鳴り出さず音量が上がらないことは未確認。",
+    "evidence": [],
+    "limitations": "合否は不明。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-lock-screen-and-call-2026-12-01",
+    "requirement_ids": [
+      "FR-PLY-02",
+      "FR-PLY-03"
+    ],
+    "test_ids": [
+      "TEST-PLY-02"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。ロック画面のボタンと着信は未確認。",
+    "evidence": [],
+    "limitations": "合否は不明。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-battery-and-screen-off-transition-2026-12-01",
+    "requirement_ids": [
+      "FR-PLY-02"
+    ],
+    "test_ids": [
+      "TEST-PLY-02"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。電池駆動の長時間と、画面オフ中の曲の切り替えは未確認。",
+    "evidence": [],
+    "limitations": "合否は不明。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "S25-output-measurement-usb-dac-2026-12-01",
+    "requirement_ids": [
+      "FR-AUD-01",
+      "FR-AUD-03"
+    ],
+    "test_ids": [
+      "TEST-AUD-01",
+      "TEST-AUD-02"
+    ],
+    "commit": "527cc1e3efcccda6bb09e4957b9b1c80dbde4b9b",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。出力のデジタル・アナログ実測と USB DAC は未確認。",
+    "evidence": [],
+    "limitations": "合否は不明。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
   }
 ]

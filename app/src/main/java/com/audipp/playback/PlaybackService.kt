@@ -144,8 +144,8 @@ class PlaybackService : MediaLibraryService() {
                 document: SourceDescriptor.LocalDocument, startPositionMs: Long?) {
                 val item = MediaItem.Builder().setMediaId(entryId.value).setUri(document.uri)
                     .setTag(transitionId)
-                    .setMediaMetadata(MediaMetadata.Builder().setTitle(getString(R.string.app_name))
-                        .setIsBrowsable(false).setIsPlayable(true).build()).build()
+                    .setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(false).setIsPlayable(true).build())
+                    .build()
                 if (startPositionMs == null) player.setMediaItem(item) else player.setMediaItem(item, startPositionMs)
                 val mode = audioManager.mode
                 player.playWhenReady = playWhenPrepared && !mode.isPhoneCallMode() &&
@@ -348,9 +348,10 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    // Each item is prepared after the previous one ends; a single PLAY_LOCAL item stays ADVANCING.
+    // Each item is prepared after the previous one ends.
     private fun advanceQueue(transition: TransitionId) {
-        val queue = playback.queue ?: return
+        // A single PLAY_LOCAL item has no next one.
+        val queue = playback.queue ?: return playback.stop()
         val entryId = playback.snapshot.value.currentEntryId ?: return
         preparation?.cancel()
         preparation = scope.launch {
