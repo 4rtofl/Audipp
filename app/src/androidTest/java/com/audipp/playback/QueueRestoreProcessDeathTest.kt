@@ -4,8 +4,11 @@ import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionResult
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.audipp.MainActivity
+import com.audipp.R
 import com.audipp.data.db.LibraryBatch
 import com.audipp.data.db.QueueEditResult
 import com.audipp.data.db.SourceEntity
@@ -20,6 +23,8 @@ import com.audipp.domain.model.QueueEntry
 import com.audipp.domain.model.QueueEntryId
 import com.audipp.domain.model.SourceKind
 import com.audipp.domain.model.VariantId
+import com.audipp.ui.nowplaying.AccessibilityRobot
+import com.audipp.ui.nowplaying.formatClock
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +62,7 @@ class QueueRestoreProcessDeathTest {
                 sources = listOf(SourceEntity("source-$run-a", SourceKind.LOCAL,
                     localUri = "content://com.audipp.test.fixture/tone/$run-a/20000",
                     availability = Availability.PLAYABLE, updatedAt = 1)),
-                tracks = listOf(TrackEntity("track-$run")),
+                tracks = listOf(TrackEntity("track-$run", title = TITLE)),
                 variants = listOf(VariantEntity("$run-a", "track-$run", "source-$run-a", durationMs = 20_000)),
             ))
             queues.create(queueId, null, 1)
@@ -80,6 +85,7 @@ class QueueRestoreProcessDeathTest {
     fun phase2RestoresThatPointInTheNewProcessWithoutPlayingAndPlayResumesThere() {
         assumeTrue(phase == "2")
         val saved = checkpoint()!!
+        val position = requireNotNull(saved.positionMs)
         assertTrue(saved.queueId.startsWith(QUEUE_PREFIX))
         val controller = connect()
         try {
@@ -91,11 +97,19 @@ class QueueRestoreProcessDeathTest {
             assertFalse(onMain { controller.isPlaying })
             assertNull(onMain { controller.currentMediaItem })
 
-            onMain { controller.play() }
-            val resumed = awaitSnapshot(controller) { it.phase == PlaybackPhase.PLAYING }
-            assertEquals(saved.entryId, resumed.currentEntryId?.value)
-            assertTrue("${resumed.positionMs} < ${saved.positionMs}", (resumed.positionMs ?: 0) >= saved.positionMs!!)
-            onMain { assertEquals(saved.entryId, controller.currentMediaItem?.mediaId) }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                val robot = AccessibilityRobot()
+                robot.await(TITLE)
+                robot.await(formatClock(position))
+                assertFalse(onMain { controller.isPlaying })
+                assertNull(onMain { controller.currentMediaItem })
+
+                robot.click(context.getString(R.string.playback_resume))
+                val resumed = awaitSnapshot(controller) { it.phase == PlaybackPhase.PLAYING }
+                assertEquals(saved.entryId, resumed.currentEntryId?.value)
+                assertTrue("${resumed.positionMs} < $position", (resumed.positionMs ?: 0) >= position)
+                onMain { assertEquals(saved.entryId, controller.currentMediaItem?.mediaId) }
+            }
         } finally {
             onMain { controller.stop() }
             // In one transaction, so the stop's own checkpoint write cannot land between the deletes.
@@ -133,6 +147,7 @@ class QueueRestoreProcessDeathTest {
     private fun <T> onMain(block: () -> T): T = runBlocking { withContext(Dispatchers.Main) { block() } }
 
     private companion object {
+        const val TITLE = "Audipp restored track"
         const val QUEUE_PREFIX = "restore-queue-"
     }
 }

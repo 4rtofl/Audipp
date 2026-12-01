@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.audipp.data.db.LIBRARY_QUEUE_PREFIX
 import com.audipp.data.db.LibraryDatabase
 import com.audipp.data.db.LibraryItem
 import com.audipp.data.db.LocalSourceSummary
@@ -17,8 +18,11 @@ import com.audipp.data.local.LibraryScanResult
 import com.audipp.data.local.LibraryScanStatus
 import com.audipp.data.local.LocalTreeRegistration
 import com.audipp.data.local.SafLibrary
+import com.audipp.domain.model.QueueEntry
 import com.audipp.domain.model.QueueEntryId
+import com.audipp.domain.model.VariantId
 import com.audipp.playback.OutputConfirmationRequest
+import com.audipp.ui.library.LibraryBrowse
 import com.audipp.ui.library.LibraryBrowser
 import com.audipp.ui.library.LibrarySelection
 import com.audipp.ui.library.TrackSelection
@@ -151,10 +155,9 @@ internal class NavigationViewModel(
 
     private val selector = LibrarySelection(
         viewModelScope,
-        lookup = { database.libraryDao().trackVariant(it) },
-        send = playbackConnection::play,
+        send = ::playLibraryQueue,
         playback = servicePlayback,
-        newEntryId = { QueueEntryId("library-${UUID.randomUUID()}") },
+        newEntryId = { QueueEntryId("$LIBRARY_QUEUE_PREFIX${UUID.randomUUID()}") },
     )
     val selection: StateFlow<TrackSelection> = selector.state
     val acceptedEntry: StateFlow<QueueEntryId?> = selector.accepted
@@ -162,7 +165,22 @@ internal class NavigationViewModel(
     val playback = combine(servicePlayback, selector.state, NavigationPlaybackState::withSelection)
         .stateIn(viewModelScope, whileVisible, NavigationPlaybackState.Connecting)
 
-    fun select(item: LibraryItem) = selector.select(item)
+    fun select(item: LibraryItem, browse: LibraryBrowse) = selector.select(item, browse)
+
+    private suspend fun playLibraryQueue(browse: LibraryBrowse, item: LibraryItem, entry: QueueEntryId): PlayRequest {
+        val queueId = entry.value
+        val saved = withContext(Dispatchers.IO) {
+            val ids = database.libraryQueryDao().orderedVariantIds(browse.songs(offset = 0))
+            if (item.variantId !in ids) return@withContext false
+            val entries = ids.map { id ->
+                QueueEntry(if (id == item.variantId) entry else QueueEntryId(UUID.randomUUID().toString()), VariantId(id))
+            }
+            database.queueDao().createLibraryQueue(queueId, entries, System.currentTimeMillis())
+            true
+        }
+        if (!saved) return PlayRequest.Missing
+        return playbackConnection.playQueue(queueId, entry, revision = 0)
+    }
 
     fun retrySelection() = selector.retry()
 

@@ -3,6 +3,7 @@ package com.audipp.playback
 import android.database.sqlite.SQLiteException
 import androidx.room.withTransaction
 import com.audipp.data.db.LibraryDatabase
+import com.audipp.data.db.LibraryItem
 import com.audipp.data.db.PlaybackCheckpointEntity
 import com.audipp.data.db.QueueDao
 import com.audipp.data.db.StoredQueue
@@ -98,6 +99,7 @@ internal data class RestoredPlaybackCheckpoint(
     val entry: QueueEntry? = null,
     val positionMs: Long? = null,
     val failure: ResolutionFailure? = null,
+    val item: LibraryItem? = null,
 )
 
 /** Read the latest commit and revalidate its selected variant without starting playback. */
@@ -113,7 +115,8 @@ internal suspend fun restorePlaybackCheckpoint(
         if (queue.queue.revision != checkpoint.queueRevision) return@withTransaction null
         val entry = queue.entries.firstOrNull { it.entryId.value == checkpoint.entryId }
         val variant = entry?.let { database.libraryDao().trackVariant(it.variantId) }
-        Triple(checkpoint, RestoredPlaybackCheckpoint(queue, entry), variant)
+        val item = entry?.let { database.libraryQueryDao().item(it.variantId.value) }
+        Triple(checkpoint, RestoredPlaybackCheckpoint(queue, entry, item = item), variant)
     } ?: return null
 
     if (variant == null) return restored.copy(

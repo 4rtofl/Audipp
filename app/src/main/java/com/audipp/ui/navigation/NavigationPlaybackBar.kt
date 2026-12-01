@@ -12,7 +12,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
 import com.audipp.data.local.Artwork
 import com.audipp.domain.model.VariantId
+import com.audipp.domain.model.PlaybackPhase
 import com.audipp.ui.nowplaying.ArtworkBox
+import com.audipp.ui.nowplaying.formatClock
 import com.audipp.ui.nowplaying.rememberArtwork
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,6 +101,9 @@ internal fun NavigationPlaybackBar(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (playback.phase == PlaybackPhase.IDLE) {
+                            playback.positionMs?.let { Text(formatClock(it), style = MaterialTheme.typography.bodySmall) }
+                        }
                     }
                 }
                 playback.control?.let { control ->

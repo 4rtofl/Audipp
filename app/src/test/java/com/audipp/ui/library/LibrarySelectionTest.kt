@@ -50,13 +50,20 @@ class LibrarySelectionTest {
 
     private class Harness(scope: CoroutineScope, variants: (VariantId) -> TrackVariant?) {
         val playback = MutableStateFlow<NavigationPlaybackState>(NavigationPlaybackState.Idle)
+        val browses = mutableListOf<LibraryBrowse>()
         val sent = mutableListOf<Pair<QueueEntryId, TrackVariant>>()
         var answer: suspend () -> PlayRequest = { PlayRequest.Accepted }
         private var next = 0
         val selection = LibrarySelection(
             scope,
-            lookup = { variants(it) },
-            send = { entry, variant -> sent += entry to variant; answer() },
+            send = { browse, item, entry ->
+                browses += browse
+                val variant = variants(VariantId(item.variantId))
+                if (variant == null) PlayRequest.Missing else {
+                    sent += entry to variant
+                    answer()
+                }
+            },
             playback = playback,
             newEntryId = { QueueEntryId("entry-${next++}") },
         )
@@ -74,12 +81,13 @@ class LibrarySelectionTest {
     @Test
     fun theChosenVariantGoesToThePlayEntryAndClearsOnceTheServiceReportsIt() = withHarness({ variant(it.value) }) { h ->
         h.playback.value = previous
-        h.selection.select(item)
+        h.selection.select(item, LibraryBrowse())
         val accepted = h.selection.state.first { it is TrackSelection.Accepted } as TrackSelection.Accepted
         assertEquals(listOf(QueueEntryId("entry-0") to variant("v-new")), h.sent)
         assertEquals(QueueEntryId("entry-0"), accepted.entryId)
 
-        h.playback.value = previous.copy(variantId = VariantId("v-new"), entryId = QueueEntryId("entry-0"))
+        h.playback.value = previous.copy(variantId = VariantId("v-new"),
+            entryId = QueueEntryId("entry-0"), queueId = "entry-0")
         h.selection.state.first { it == TrackSelection.None }
         assertEquals(QueueEntryId("entry-0"), h.selection.accepted.value)
     }
@@ -107,12 +115,13 @@ class LibrarySelectionTest {
 
     @Test
     fun failuresKeepTheChosenSongAndRetrySendsItAgain() = withHarness({ if (it.value == "v-gone") null else variant(it.value) }) { h ->
-        h.selection.select(item.copy(variantId = "v-gone"))
+        h.selection.select(item.copy(variantId = "v-gone"), LibraryBrowse())
         assertEquals(SelectionFailure.MISSING, (h.selection.state.first { it is TrackSelection.Failed } as TrackSelection.Failed).reason)
         assertEquals(emptyList<Any>(), h.sent)
 
         h.answer = { PlayRequest.Rejected(ErrorDomain.FORMAT_UNSUPPORTED) }
-        h.selection.select(item)
+        val browse = LibraryBrowse(keyword = "New", descending = true)
+        h.selection.select(item, browse)
         assertEquals(TrackSelection.Failed(item, SelectionFailure.FORMAT_UNSUPPORTED),
             h.selection.state.first { it is TrackSelection.Failed && it.item == item })
 
@@ -124,29 +133,42 @@ class LibrarySelectionTest {
         h.answer = { PlayRequest.Accepted }
         h.selection.retry()
         h.selection.state.first { it is TrackSelection.Accepted }
-        h.playback.value = NavigationPlaybackState.Failed(ErrorDomain.PERMISSION_DENIED, h.sent.last().first)
+        val entry = h.sent.last().first
+        h.playback.value = NavigationPlaybackState.Failed(ErrorDomain.PERMISSION_DENIED, entry, queueId = entry.value)
         assertEquals(TrackSelection.Failed(item, SelectionFailure.PERMISSION_DENIED),
             h.selection.state.first { it is TrackSelection.Failed && it.reason == SelectionFailure.PERMISSION_DENIED })
         assertEquals(listOf("v-new", "v-new", "v-new"), h.sent.map { it.second.variantId.value })
+        assertEquals(List(3) { browse }, h.browses.drop(1))
     }
 
     @Test
     fun aFailureOfAnotherEntryDoesNotFailTheNewChoice() = withHarness({ variant(it.value) }) { h ->
         h.playback.value = NavigationPlaybackState.Failed(ErrorDomain.SOURCE_IO, QueueEntryId("old-entry"))
-        h.selection.select(item)
+        h.selection.select(item, LibraryBrowse())
         assertEquals(TrackSelection.Accepted(item, QueueEntryId("entry-0")), h.selection.state.first { it is TrackSelection.Accepted })
         h.playback.value = NavigationPlaybackState.Failed(ErrorDomain.SOURCE_IO, QueueEntryId("older"))
         assertEquals(TrackSelection.Accepted(item, QueueEntryId("entry-0")), h.selection.state.value)
     }
 
     @Test
+    fun aQueueThatAlreadyEndedClearsThePreparingStateAfterAcceptance() = withHarness({ variant(it.value) }) { h ->
+        h.answer = {
+            h.playback.value = NavigationPlaybackState.QueueIdle(h.sent.last().first.value)
+            PlayRequest.Accepted
+        }
+        h.selection.select(item, LibraryBrowse())
+        assertEquals(QueueEntryId("entry-0"), h.selection.accepted.first { it != null })
+        h.selection.state.first { it == TrackSelection.None }
+    }
+
+    @Test
     fun aNewerChoiceCancelsTheOlderRequestSoItsLateAnswerIsDropped() = withHarness({ variant(it.value) }) { h ->
         val slow = CompletableDeferred<PlayRequest>()
         h.answer = { slow.await() }
-        h.selection.select(item)
+        h.selection.select(item, LibraryBrowse())
         while (h.sent.isEmpty()) kotlinx.coroutines.yield()
         h.answer = { PlayRequest.Accepted }
-        h.selection.select(other)
+        h.selection.select(other, LibraryBrowse())
         assertEquals(TrackSelection.Accepted(other, QueueEntryId("entry-1")), h.selection.state.first { it is TrackSelection.Accepted })
         slow.complete(PlayRequest.Rejected(ErrorDomain.SOURCE_IO))
         kotlinx.coroutines.yield()

@@ -33,35 +33,8 @@ abstract class LibraryQueryDao {
     // The outer join keeps the count available even when the requested page is empty.
     @Query(
         """
-        $ITEMS
-        , matched AS (
-            SELECT items.*, CASE :sort
-                WHEN 'TITLE' THEN title WHEN 'ALBUM' THEN album WHEN 'ARTIST' THEN artist
-                WHEN 'GENRE' THEN genre WHEN 'YEAR' THEN year WHEN 'FORMAT' THEN format
-                WHEN 'TRACK_NUMBER' THEN CASE WHEN disc_no IS NOT NULL OR track_no IS NOT NULL THEN
-                    printf('%010d%010d', COALESCE(disc_no, 2147483647), COALESCE(track_no, 2147483647)) END
-            END AS sort_value
-            FROM items
-            WHERE (:unknownTitle = 0 OR title IS NULL) AND (:title IS NULL OR title = :title COLLATE NOCASE)
-              AND (:unknownAlbum = 0 OR album IS NULL) AND (:album IS NULL OR album = :album COLLATE NOCASE)
-              AND (:unknownArtist = 0 OR artist IS NULL)
-              AND (:artist IS NULL OR artist = :artist COLLATE NOCASE OR (NOT variant_tags AND EXISTS (
-                   SELECT 1 FROM credit_names WHERE track_id = items.track_id AND name = :artist COLLATE NOCASE
-              )))
-              AND (:unknownGenre = 0 OR genre IS NULL) AND (:genre IS NULL OR genre = :genre COLLATE NOCASE)
-              AND (:unknownYear = 0 OR year IS NULL) AND (:year IS NULL OR year = :year)
-              AND (:unknownFormat = 0 OR format IS NULL) AND (:format IS NULL OR format = :format COLLATE NOCASE)
-              AND (:unknownAlbumId = 0 OR album_id IS NULL) AND (:albumId IS NULL OR album_id = :albumId)
-              AND (:unknownFolder = 0 OR folder IS NULL)
-              AND (:folderPath IS NULL OR (root_id IS :folderRoot AND folder = :folderPath))
-              AND (:keyword = '' OR instr(lower(title), lower(:keyword)) > 0
-                   OR instr(lower(album), lower(:keyword)) > 0 OR instr(lower(artist), lower(:keyword)) > 0
-                   OR instr(lower(genre), lower(:keyword)) > 0 OR instr(CAST(year AS TEXT), :keyword) > 0
-                   OR instr(lower(format), lower(:keyword)) > 0 OR (NOT variant_tags AND EXISTS (
-                       SELECT 1 FROM credit_names
-                       WHERE track_id = items.track_id AND instr(lower(name), lower(:keyword)) > 0
-                   )))
-        ), page AS (
+        $MATCHED_ITEMS
+        , page AS (
             SELECT * FROM matched
             ORDER BY $PAGE_ORDER
             LIMIT :limit OFFSET :offset
@@ -83,6 +56,43 @@ abstract class LibraryQueryDao {
         folderRoot: String?, folderPath: String?, unknownFolder: Boolean,
         sort: String, descending: Boolean, limit: Int, offset: Int,
     ): Flow<List<QueryRow>>
+
+    internal suspend fun orderedVariantIds(query: LibraryQuery): List<String> = orderedVariantIds(
+        query.keyword.trim(),
+        query.title.exactValue, query.title == LibraryFilter.Unknown,
+        query.album.exactValue, query.album == LibraryFilter.Unknown,
+        query.artist.exactValue, query.artist == LibraryFilter.Unknown,
+        query.genre.exactValue, query.genre == LibraryFilter.Unknown,
+        query.year.exactValue, query.year == LibraryFilter.Unknown,
+        query.format.exactValue, query.format == LibraryFilter.Unknown,
+        query.albumId.exactValue, query.albumId == LibraryFilter.Unknown,
+        query.folder.exactValue?.rootId, query.folder.exactValue?.path, query.folder == LibraryFilter.Unknown,
+        query.sort.name, query.descending,
+    )
+
+    @Query("""
+        $MATCHED_ITEMS
+        SELECT variant_id FROM matched ORDER BY $PAGE_ORDER
+    """)
+    protected abstract suspend fun orderedVariantIds(
+        keyword: String,
+        title: String?, unknownTitle: Boolean,
+        album: String?, unknownAlbum: Boolean,
+        artist: String?, unknownArtist: Boolean,
+        genre: String?, unknownGenre: Boolean,
+        year: Int?, unknownYear: Boolean,
+        format: String?, unknownFormat: Boolean,
+        albumId: String?, unknownAlbumId: Boolean,
+        folderRoot: String?, folderPath: String?, unknownFolder: Boolean,
+        sort: String, descending: Boolean,
+    ): List<String>
+
+    @Query("""
+        $ITEMS
+        SELECT variant_id, track_id, album_id, title, album, artist, genre, year, format
+        FROM items WHERE variant_id = :variantId
+    """)
+    internal abstract suspend fun item(variantId: String): LibraryItem?
 
     protected data class QueryRow(val total: Long, @Embedded val item: LibraryItem?)
 
@@ -169,6 +179,38 @@ private const val ITEMS = """
                NULLIF(TRIM(genre), '') AS genre, year,
                COALESCE(NULLIF(TRIM(local_container), ''), NULLIF(TRIM(codec), '')) AS format
         FROM metadata
+    )
+"""
+
+private const val MATCHED_ITEMS = """
+    $ITEMS
+    , matched AS (
+        SELECT items.*, CASE :sort
+            WHEN 'TITLE' THEN title WHEN 'ALBUM' THEN album WHEN 'ARTIST' THEN artist
+            WHEN 'GENRE' THEN genre WHEN 'YEAR' THEN year WHEN 'FORMAT' THEN format
+            WHEN 'TRACK_NUMBER' THEN CASE WHEN disc_no IS NOT NULL OR track_no IS NOT NULL THEN
+                printf('%010d%010d', COALESCE(disc_no, 2147483647), COALESCE(track_no, 2147483647)) END
+        END AS sort_value
+        FROM items
+        WHERE (:unknownTitle = 0 OR title IS NULL) AND (:title IS NULL OR title = :title COLLATE NOCASE)
+          AND (:unknownAlbum = 0 OR album IS NULL) AND (:album IS NULL OR album = :album COLLATE NOCASE)
+          AND (:unknownArtist = 0 OR artist IS NULL)
+          AND (:artist IS NULL OR artist = :artist COLLATE NOCASE OR (NOT variant_tags AND EXISTS (
+               SELECT 1 FROM credit_names WHERE track_id = items.track_id AND name = :artist COLLATE NOCASE
+          )))
+          AND (:unknownGenre = 0 OR genre IS NULL) AND (:genre IS NULL OR genre = :genre COLLATE NOCASE)
+          AND (:unknownYear = 0 OR year IS NULL) AND (:year IS NULL OR year = :year)
+          AND (:unknownFormat = 0 OR format IS NULL) AND (:format IS NULL OR format = :format COLLATE NOCASE)
+          AND (:unknownAlbumId = 0 OR album_id IS NULL) AND (:albumId IS NULL OR album_id = :albumId)
+          AND (:unknownFolder = 0 OR folder IS NULL)
+          AND (:folderPath IS NULL OR (root_id IS :folderRoot AND folder = :folderPath))
+          AND (:keyword = '' OR instr(lower(title), lower(:keyword)) > 0
+               OR instr(lower(album), lower(:keyword)) > 0 OR instr(lower(artist), lower(:keyword)) > 0
+               OR instr(lower(genre), lower(:keyword)) > 0 OR instr(CAST(year AS TEXT), :keyword) > 0
+               OR instr(lower(format), lower(:keyword)) > 0 OR (NOT variant_tags AND EXISTS (
+                   SELECT 1 FROM credit_names
+                   WHERE track_id = items.track_id AND instr(lower(name), lower(:keyword)) > 0
+               )))
     )
 """
 

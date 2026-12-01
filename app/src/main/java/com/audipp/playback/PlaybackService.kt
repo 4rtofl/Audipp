@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.sqlite.SQLiteException
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -41,6 +42,7 @@ import com.audipp.audio.route.OutputSafety
 import com.audipp.audio.route.OutputSafetyState
 import com.audipp.audio.route.ProfileApplication
 import com.audipp.data.db.LibraryDao
+import com.audipp.data.db.LibraryItem
 import com.audipp.data.db.QueueDao
 import com.audipp.data.db.libraryDatabase
 import com.audipp.data.device.DeviceProfileStore
@@ -52,11 +54,11 @@ import com.audipp.domain.model.PlaybackError
 import com.audipp.domain.model.PlaybackPhase
 import com.audipp.domain.model.PlaybackQueueRef
 import com.audipp.domain.model.PlaybackSnapshot
-import com.audipp.domain.model.QueueEntry
 import com.audipp.domain.model.QueueEntryId
 import com.audipp.domain.model.TrackVariant
 import com.audipp.domain.model.TransitionId
 import com.audipp.domain.model.UserAction
+import com.audipp.domain.model.VariantId
 import com.audipp.integrations.streaming.ProviderAccessGate
 import com.audipp.playback.source.AndroidDocumentAccess
 import com.audipp.playback.source.ResolutionFailure
@@ -99,6 +101,7 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var library: LibraryDao
     private lateinit var orchestrator: QueueOrchestrator
     private lateinit var checkpoints: PlaybackCheckpointJournal
+    private var restoredItem: LibraryItem? = null
     private var advancedFrom: TransitionId? = null
     // The sample taken just before an explicit stop, resent while the stopped queue is edited.
     private var stoppedSample: PlaybackCheckpointSample? = null
@@ -285,6 +288,7 @@ class PlaybackService : MediaLibraryService() {
             // A command that arrived during the restore owns the state.
             if (playback.snapshot.value.revision != before || playback.queue != null) return@launch
             val queue = restored.queue.queue
+            restoredItem = restored.item
             playback.restore(PlaybackQueueRef(queue.queueId, queue.revision), restored.entry?.entryId,
                 restored.positionMs, restored.failure?.toPlaybackError())
         }
@@ -380,8 +384,8 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private suspend fun queueEntry(queueId: String, entryId: QueueEntryId, revision: Long): QueueEntry? =
-        queues.read(queueId)?.takeIf { it.queue.revision == revision }?.entries?.firstOrNull { it.entryId == entryId }
+    private suspend fun queueVariantId(queueId: String, entryId: QueueEntryId, revision: Long): VariantId? =
+        queues.entryVariantId(queueId, entryId.value, revision)?.let(::VariantId)
 
     /** Rejections before the engine is touched leave the current playback as it is. */
     private suspend fun startQueueEntry(
@@ -391,8 +395,8 @@ class PlaybackService : MediaLibraryService() {
         positionMs: Long? = null,
         playRequested: () -> Boolean = { true },
     ): PlaybackError? {
-        val entry = queueEntry(queueId, entryId, revision) ?: return staleQueueError()
-        val variant = library.trackVariant(entry.variantId) ?: return ResolutionFailure.SOURCE_MISSING.toPlaybackError()
+        val variantId = queueVariantId(queueId, entryId, revision) ?: return staleQueueError()
+        val variant = library.trackVariant(variantId) ?: return ResolutionFailure.SOURCE_MISSING.toPlaybackError()
         stoppedSample = null
         // Read last, after the suspending lookups, so a pause that arrived meanwhile is kept.
         playWhenPrepared = playRequested()
@@ -511,8 +515,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun snapshotExtras() = Bundle().apply {
-        putString(PlaybackConnection.SNAPSHOT,
-            ModelJson.encode(playback.snapshot.value.withoutDocumentUri()))
+        val snapshot = playback.snapshot.value
+        putString(PlaybackConnection.SNAPSHOT, ModelJson.encode(snapshot.withoutDocumentUri()))
         putString(PlaybackConnection.SCHEDULE, ModelJson.encode(playback.schedule.value))
         currentTransition()?.takeIf(playback::isCurrentTransition)?.let {
             putString(PlaybackConnection.PREPARED_TRANSITION, it.value)
@@ -521,6 +525,13 @@ class PlaybackService : MediaLibraryService() {
         playback.variant?.let {
             putString(PlaybackConnection.PREPARED_VARIANT, it.variantId.value)
             putString(PlaybackConnection.SOURCE_FORMAT, ModelJson.encode(it.format))
+        }
+        if (snapshot.phase == PlaybackPhase.IDLE && snapshot.currentEntryId != null) {
+            restoredItem?.let {
+                putString(PlaybackConnection.PREPARED_VARIANT, it.variantId)
+                putString(PlaybackConnection.RESTORED_TITLE, it.title)
+                putString(PlaybackConnection.RESTORED_ARTIST, it.artist)
+            }
         }
         routeMonitor.snapshot.value.observedOutputs.value?.let { outputs ->
             putIntArray(PlaybackConnection.OBSERVED_OUTPUT_TYPES, outputs.map { it.type }.toIntArray())
@@ -623,21 +634,40 @@ class PlaybackService : MediaLibraryService() {
                 else errorResult(error),
             )
             scope.launch {
-                // A stale request is refused here, before it can cancel what is being prepared.
-                if (queueEntry(queueId, QueueEntryId(entryId), revision) == null) {
-                    reject(staleQueueError())
+                val entry = QueueEntryId(entryId)
+                val variant = try {
+                    val variantId = queueVariantId(queueId, entry, revision)
+                    if (variantId == null) {
+                        reject(staleQueueError())
+                        return@launch
+                    }
+                    val stored = library.trackVariant(variantId)
+                    if (queues.revision(queueId) != revision) {
+                        reject(staleQueueError())
+                        return@launch
+                    }
+                    stored
+                } catch (_: SQLiteException) {
+                    reject(playbackError(ErrorDomain.DATABASE, "QUEUE_READ_FAILED", true))
                     return@launch
                 }
                 if (command < acceptedCommand) {
                     future.set(SessionResult(SessionError.INFO_CANCELLED))
                     return@launch
                 }
+                if (variant == null) {
+                    reject(ResolutionFailure.SOURCE_MISSING.toPlaybackError())
+                    return@launch
+                }
+                // Keep the current transition until the queue and selected variant have been validated.
                 acceptedCommand = command
+                updateEngineSnapshot()
                 preparation?.cancel()
                 preparation = scope.launch {
                     try {
-                        updateEngineSnapshot()
-                        val error = startQueueEntry(queueId, QueueEntryId(entryId), revision)
+                        stoppedSample = null
+                        playWhenPrepared = true
+                        val error = playback.start(entry, variant, PlaybackQueueRef(queueId, revision))
                         if (error == null) future.set(SessionResult(SessionResult.RESULT_SUCCESS)) else reject(error)
                     } catch (_: CancellationException) {
                         future.set(SessionResult(SessionError.INFO_CANCELLED))

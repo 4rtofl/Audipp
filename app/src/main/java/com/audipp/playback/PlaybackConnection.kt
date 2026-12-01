@@ -48,6 +48,8 @@ object PlaybackConnection {
     internal const val ERROR = "playbackError"
     internal const val OUTPUT_CONFIRMATION = "outputConfirmation"
     internal const val PREPARED_TRANSITION = "preparedTransition"
+    internal const val RESTORED_TITLE = "restoredTitle"
+    internal const val RESTORED_ARTIST = "restoredArtist"
     internal const val PREPARED_VARIANT = "preparedVariant"
     internal const val SOURCE_FORMAT = "sourceFormat"
     internal const val OBSERVED_OUTPUT_TYPES = "observedOutputTypes"
