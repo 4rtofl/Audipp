@@ -31,6 +31,70 @@ class AudioContainerTest {
     }
 
     @Test
+    fun waveReadsInfoBeforeAndAfterDataWithoutReadingPcm() {
+        val info = riffChunk("LIST", ascii("INFO") +
+            riffChunk("IART", ascii("Audipp Test\u0000")) +
+            riffChunk("INAM", ascii("05 Long WAV 24bit\u0000")) +
+            riffChunk("IPRD", "実機確認 B\u0000".toByteArray()) +
+            riffChunk("IPRT", ascii("2\u0000")) +
+            riffChunk("ISFT", ascii("ffmpeg\u0000")))
+        for (afterData in listOf(false, true)) {
+            val wave = waveWithList(info, afterData)
+            val pcmStart = 68 + if (afterData) 0 else info.size
+            val result = probeAudioContainer(wave.size.toLong(), "track.wav") { offset, count ->
+                assertTrue(offset + count <= pcmStart || offset >= pcmStart + 288)
+                wave.copyOfRange(offset.toInt(), offset.toInt() + count)
+            } as AudioProbeResult.Identified
+            assertEquals(AudioTags(
+                title = "05 Long WAV 24bit", artist = "Audipp Test", album = "実機確認 B", track = 2,
+            ), result.waveInfo)
+        }
+    }
+
+    @Test
+    fun waveSkipsInvalidUtf8AndOversizedTagsAndReadsItrk() {
+        val info = riffChunk("LIST", ascii("INFO") +
+            riffChunk("INAM", byteArrayOf(0xc3.toByte(), 0)) +
+            riffChunk("IPRD", ByteArray(16_386)) +
+            riffChunk("IART", ascii("a".repeat(4097))) +
+            riffChunk("IPRT", ascii("0\u0000")) +
+            riffChunk("ITRK", ascii("3/12\u0000")))
+        assertEquals(AudioTags(artist = "a".repeat(4096), track = 3), read(waveWithList(info)).waveInfo)
+    }
+
+    @Test
+    fun waveKeepsReadableInfoWhenAChildIsBroken() {
+        val prefix = ascii("INFO") + riffChunk("IART", ascii("Audipp Test\u0000"))
+        val badChildren = listOf(
+            ascii("INAM") + le32(-1),
+            ascii("INAM") + le32(2) + ascii("a"),
+            ascii("INA"),
+        )
+        for (child in badChildren) {
+            val result = read(waveWithList(riffChunk("LIST", prefix + child)))
+            assertEquals(AudioContainer.WAVE, result.container)
+            assertEquals(AudioTags(artist = "Audipp Test"), result.waveInfo)
+        }
+        val unpadded = ascii("INAM") + le32(1) + ascii("a")
+        val result = read(waveWithList(riffChunk("LIST", prefix + unpadded)))
+        assertEquals(AudioTags(title = "a", artist = "Audipp Test"), result.waveInfo)
+    }
+
+    @Test
+    fun waveKeepsReadableInfoWhenItReachesTheSharedInspectionBudget() {
+        val prefix = ascii("INFO") + riffChunk("INAM", ascii("Audipp Test\u0000"))
+        val headers = List(512) { riffChunk("JUNK", byteArrayOf()) }.reduce(ByteArray::plus)
+        val wave = waveWithList(riffChunk("LIST", prefix + headers))
+        var reads = 0
+        val result = probeAudioContainer(wave.size.toLong(), "track.wav") { offset, count ->
+            reads++
+            wave.copyOfRange(offset.toInt(), offset.toInt() + count)
+        } as AudioProbeResult.Identified
+        assertEquals(512, reads)
+        assertEquals(AudioTags(title = "Audipp Test"), result.waveInfo)
+    }
+
+    @Test
     fun nonPcmWaveRequiresStructuralValidationButHasNoPcmLayout() {
         val alaw = wave(encoding = 6, storage = 8, valid = 8)
         val result = read(alaw, "track.wav")
@@ -262,6 +326,16 @@ class AudioContainerTest {
         probeAudioContainer(bytes.size.toLong(), name) { offset, count ->
             bytes.copyOfRange(offset.toInt(), offset.toInt() + count)
         }
+
+    private fun riffChunk(id: String, payload: ByteArray) =
+        ascii(id) + le32(payload.size) + payload + ByteArray(payload.size % 2)
+
+    private fun waveWithList(list: ByteArray, afterData: Boolean = false): ByteArray {
+        val wave = wave(1, 24, 24)
+        val chunks = if (afterData) wave.copyOfRange(8, wave.size) + list else
+            wave.copyOfRange(8, 60) + list + wave.copyOfRange(60, wave.size)
+        return ascii("RIFF") + le32(chunks.size) + chunks
+    }
 
     private fun wave(encoding: Int, storage: Int, valid: Int): ByteArray {
         val alignment = storage / 8 * 2

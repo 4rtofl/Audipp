@@ -1,7 +1,10 @@
 package com.audipp.data.local
 
 import android.content.Intent
+import android.content.res.AssetFileDescriptor
 import android.net.Uri
+import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,7 +14,10 @@ import com.audipp.data.db.LibraryAlbums
 import com.audipp.data.db.LibraryDatabase
 import com.audipp.domain.model.Availability
 import com.audipp.domain.model.VariantId
+import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
@@ -207,6 +213,54 @@ class SafLibraryTest {
         assertEquals(false, row.localMetadata?.pcmFloatingPoint)
         assertEquals("embedded:512:4096:image/jpeg", row.localMetadata?.artworkRef)
         assertEquals("Other edition", dao.variant(variant("root", "final").value)?.localMetadata?.title)
+    }
+
+    @Test
+    fun scansAndRescansWaveInfoOnTheSameVariant() = runBlocking {
+        val wave = File.createTempFile("wave-info", ".wav", context.cacheDir)
+        try {
+            val reader = object : SafAccess by access {
+                override suspend fun analyze(document: Uri, displayName: String?): SafAudio? {
+                    val fd = ParcelFileDescriptor.open(wave, ParcelFileDescriptor.MODE_READ_ONLY)
+                    return AssetFileDescriptor(fd, 0, wave.length()).use {
+                        readSafAudio(it, "song.wav", CancellationSignal())
+                    }
+                }
+            }
+            fun chunk(id: String, payload: ByteArray): ByteArray =
+                ByteBuffer.allocate(8 + payload.size + payload.size % 2).order(ByteOrder.LITTLE_ENDIAN)
+                    .put(id.toByteArray()).putInt(payload.size).put(payload).array()
+
+            val format = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
+                .putShort(1).putShort(1).putInt(8000).putInt(24000).putShort(3).putShort(24).array()
+            val pcm = "WAVE".toByteArray() + chunk("fmt ", format) + chunk("data", ByteArray(2400))
+            val info = "INFO".toByteArray() +
+                chunk("INAM", "05 Long WAV 24bit\u0000".toByteArray()) +
+                chunk("IART", "Audipp Test\u0000".toByteArray()) +
+                chunk("IPRD", "実機確認 B\u0000".toByteArray()) +
+                chunk("IPRT", "2\u0000".toByteArray())
+            wave.writeBytes(chunk("RIFF", pcm + chunk("LIST", info)))
+
+            val scanner = SafLibrary(db, reader, ScanLimits())
+            val (root, song) = indexSong(scanner, this)
+            val indexed = dao.variant(song.value)!!
+            assertEquals("05 Long WAV 24bit", indexed.localMetadata?.title)
+            assertEquals("Audipp Test", indexed.localMetadata?.artist)
+            assertEquals("実機確認 B", indexed.localMetadata?.album)
+            assertEquals(2, indexed.trackNo)
+
+            val updatedInfo = "INFO".toByteArray() + chunk("INAM", "Updated\u0000".toByteArray())
+            wave.writeBytes(chunk("RIFF", pcm + chunk("LIST", updatedInfo)))
+            assertEquals(1, scanner.startScan(root, this).await().progress.updated)
+            assertEquals(song, variant("root"))
+            val rescanned = dao.variant(song.value)!!
+            assertEquals("Updated", rescanned.localMetadata?.title)
+            assertNull(rescanned.localMetadata?.artist)
+            assertNull(rescanned.localMetadata?.album)
+            assertNull(rescanned.trackNo)
+        } finally {
+            wave.delete()
+        }
     }
 
     @Test
