@@ -109,7 +109,14 @@ private fun analyzeIdentified(
         standardPath = !dsd && platform != null,
         musicBrainzReleaseId = header.releaseId ?: tags.releaseId,
     )
-    return if (platform == null) audio else readTags(descriptor, audio)
+    val tagged = if (platform == null) audio else readTags(descriptor, audio)
+    if (header.container != AudioContainer.WAVE) return tagged
+    return tagged.copy(
+        title = tagged.title ?: header.waveInfo.title,
+        artist = tagged.artist ?: header.waveInfo.artist,
+        album = tagged.album ?: header.waveInfo.album,
+        track = tagged.track ?: header.waveInfo.track,
+    )
 }
 
 private sealed interface PlatformStream {

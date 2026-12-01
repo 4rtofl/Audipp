@@ -3,6 +3,7 @@ package com.audipp.data.local
 import com.audipp.domain.model.AudioFormat
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.charset.CharacterCodingException
 
 internal enum class AudioContainer { FLAC, WAVE, MP3, ADTS, MP4, DSF, DFF }
 
@@ -19,6 +20,7 @@ internal sealed interface AudioProbeResult {
         val artwork: EmbeddedArtwork? = null,
         val id3: Id3Location? = null,
         val releaseId: String? = null,
+        val waveInfo: AudioTags = AudioTags(),
     ) : AudioProbeResult
 
     data class Rejected(val problem: AudioProbeProblem) : AudioProbeResult
@@ -326,7 +328,9 @@ private class ContainerReader(
         var format: ByteBuffer? = null
         var payload = 0L
         var id3: Id3Location? = null
+        val lists = mutableListOf<Box>()
         while (position < limit) {
+            end(position, 8, limit)
             val chunk = bytes(position, 8).order(ByteOrder.LITTLE_ENDIAN)
             val size = chunk.u32(4)
             val body = position + 8
@@ -336,6 +340,7 @@ private class ContainerReader(
                     if (size < 16 || format != null) malformed()
                     format = bytes(body, minOf(size, 40).toInt()).order(ByteOrder.LITTLE_ENDIAN)
                 }
+                "LIST" -> if (size >= 4) lists += Box(body, body + size)
                 "id3 ", "ID3 " -> if (size >= 10) id3 = Id3Location(body, body + size)
                 "data" -> {
                     if (payload > 0L || size == 0L) malformed()
@@ -357,8 +362,20 @@ private class ContainerReader(
         } else {
             tag
         }
+        // Validate RIFF first so optional INFO cannot exhaust the budget needed for WAV headers.
+        val info = mutableMapOf<String, String>()
+        for (list in lists) {
+            val type = waveInfoBytes(list.start, 4) ?: break
+            if (type.name(0) == "INFO") readWaveInfo(list.start + 4, list.limit, info)
+        }
+        val waveInfo = AudioTags(
+            title = info["INAM"],
+            artist = info["IART"],
+            album = info["IPRD"],
+            track = info["IPRT"].tagNumber() ?: info["ITRK"].tagNumber(),
+        )
         if (encoding != 1 && encoding != 3) {
-            return AudioProbeResult.Identified(AudioContainer.WAVE, id3 = id3)
+            return AudioProbeResult.Identified(AudioContainer.WAVE, id3 = id3, waveInfo = waveInfo)
         }
         val floating = encoding == 3
         val storageBits = if (extensible) width else ((width + 7) / 8) * 8
@@ -376,7 +393,39 @@ private class ContainerReader(
             duration(payload / alignment, rate),
             pcm = PcmLayout(storageBits, floating),
             id3 = id3,
+            waveInfo = waveInfo,
         )
+    }
+
+    private fun readWaveInfo(start: Long, limit: Long, info: MutableMap<String, String>) {
+        var position = start
+        while (limit - position >= 8) {
+            val chunk = waveInfoBytes(position, 8)?.order(ByteOrder.LITTLE_ENDIAN) ?: break
+            val size = chunk.u32(4)
+            val body = position + 8
+            if (size > limit - body) break
+            val bodyEnd = body + size
+            position = if (bodyEnd < limit) bodyEnd + (size and 1) else bodyEnd
+            val key = chunk.name(0)
+            if (key !in WAVE_INFO_KEYS || key in info || size !in 1..16_385) continue
+            val payload = waveInfoBytes(body, size.toInt()) ?: break
+            val text = try {
+                Charsets.UTF_8.newDecoder().decode(payload).toString()
+            } catch (_: CharacterCodingException) {
+                continue
+            }
+            val value = text.substringBefore('\u0000').trim().take(4096)
+            if (value.isNotEmpty() && (key != "IPRT" && key != "ITRK" || value.tagNumber() != null)) {
+                info[key] = value
+            }
+        }
+    }
+
+    private fun waveInfoBytes(offset: Long, size: Int): ByteBuffer? {
+        if (reads >= MAX_READS) return null
+        reads++
+        val payload = read(offset, size)
+        return if (payload.size == size) ByteBuffer.wrap(payload) else null
     }
 
     private fun dsf(): AudioProbeResult.Identified {
@@ -513,6 +562,7 @@ private class ContainerReader(
 
     private companion object {
         const val MAX_READS = 512
+        val WAVE_INFO_KEYS = setOf("INAM", "IART", "IPRD", "IPRT", "ITRK")
         const val MAX_VORBIS_COMMENT_BYTES = 64L * 1024
         val IMAGE_BRANDS = setOf("avif", "avis", "heic", "heix", "hevc", "hevx", "mif1", "msf1")
         val IMAGE_MIME_TYPES = setOf("image/jpeg", "image/png", "image/gif", "image/webp")
