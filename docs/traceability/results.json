@@ -4421,5 +4421,88 @@
     "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。出力のデジタル・アナログ実測と USB DAC は未確認。",
     "evidence": [],
     "limitations": "合否は不明。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "issue-229-gradle-2026-12-02",
+    "requirement_ids": [
+      "FR-PLY-01",
+      "FR-PLY-02"
+    ],
+    "test_ids": [
+      "TEST-PLY-01",
+      "TEST-PLY-02"
+    ],
+    "commit": "bfa66353aff8847c3a32fb640af69ecfcc25b829",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、司令塔が ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest を実行し、成功した。単体試験は627件で失敗0件、skip 1件。",
+    "evidence": [
+      "司令塔が報告した #229 の Gradle 実行結果（2026-12-02）"
+    ],
+    "limitations": "指定した Gradle タスクの結果。計装試験 APK の組み立てと計装試験の実行結果は別に記録する。"
+  },
+  {
+    "case_id": "issue-229-api36-instrumentation-2026-12-02",
+    "requirement_ids": [
+      "FR-PLY-01",
+      "FR-PLY-02",
+      "FR-UI-01"
+    ],
+    "test_ids": [
+      "TEST-PLY-01",
+      "TEST-PLY-02",
+      "TEST-UI-01"
+    ],
+    "commit": "bfa66353aff8847c3a32fb640af69ecfcc25b829",
+    "stage": "CURRENT",
+    "outcome": "FAIL",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、API 36 の一時エミュレーター（Pixel 2 相当）で計装試験103件を実行し、102件成功、1件失敗。失敗は LibraryUiTest.theViewSurvivesRotationAndLostAccessOffersPickingTheFolderAgain。この変更を含まない main 6f2452a でも失敗したことがある既知の不安定な試験。",
+    "evidence": [
+      "司令塔が報告した #229 の API 36 計装試験結果（2026-12-02）"
+    ],
+    "limitations": "この記録は103件の実行全体の結果に限る。実機と API 23 は未実施。"
+  },
+  {
+    "case_id": "issue-229-api36-two-stage-restore-2026-12-02",
+    "requirement_ids": [
+      "FR-PLY-04",
+      "NFR-REL-03"
+    ],
+    "test_ids": [
+      "TEST-RESTORE-01"
+    ],
+    "commit": "bfa66353aff8847c3a32fb640af69ecfcc25b829",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、API 36 の一時エミュレーター（Pixel 2 相当）で復元の2段階試験が成功した。",
+    "evidence": [
+      "司令塔が報告した #229 の復元2段階試験の結果（2026-12-02）"
+    ],
+    "limitations": "API 36 のエミュレーターでの2段階試験に限る。実機と API 23 は未実施。"
+  },
+  {
+    "case_id": "issue-229-physical-device-and-api23-2026-12-02",
+    "requirement_ids": [
+      "FR-PLY-01",
+      "FR-PLY-02"
+    ],
+    "test_ids": [
+      "TEST-PLY-01",
+      "TEST-PLY-02"
+    ],
+    "commit": "bfa66353aff8847c3a32fb640af69ecfcc25b829",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、実機での Now Playing、通知、ロック画面、イヤホンのメディアボタン、実際の音声出力の確認、および API 23 の試験は実施していない。",
+    "evidence": [],
+    "limitations": "実機での操作と音声出力、および API 23 での動作の合否は不明。"
   }
 ]
