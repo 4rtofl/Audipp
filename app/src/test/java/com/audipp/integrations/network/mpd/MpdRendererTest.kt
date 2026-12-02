@@ -25,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CountDownLatch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,6 +54,7 @@ class MpdRendererTest {
     }
 
     // Long enough that only cancellation, not a socket timeout, can close a waiting connection.
+    private val retrying = NetworkCallPolicy(operationTimeoutMs = 300, connectTimeoutMs = 300, maxAttempts = 3, initialBackoffMs = 1, maxBackoffMs = 2)
     private val patient = NetworkCallPolicy(operationTimeoutMs = 10_000, connectTimeoutMs = 10_000, maxAttempts = 1)
 
     private fun resource(uri: String) = RendererCommand.SetResource(
@@ -166,9 +168,10 @@ class MpdRendererTest {
         fake.dropConnections()
         fake.addSong("http://nas.test/while-away.flac")
         watching.join()
+        // A watch that ended because the server went away says so, instead of staying CONNECTED.
+        assertEquals(RendererConnection.OFFLINE, session.state.value.connection)
         val connectionsAfterLoss = fake.connections
         assertEquals(NetworkFailure.OFFLINE, session.observe().failure())
-        assertEquals(RendererConnection.OFFLINE, session.state.value.connection)
         assertEquals(connectionsAfterLoss, fake.connections)
 
         assertTrue(session.connect() is NetworkResult.Success)
@@ -210,7 +213,7 @@ class MpdRendererTest {
         val fake = server { commands = allMpdCommands - "idle" }
         val (adapter, session) = fake.session()
         session.connect()
-        assertEquals(NetworkFailure.UNSUPPORTED, adapter.awaitChange(fake.device(), null).failure())
+        assertEquals(NetworkFailure.UNSUPPORTED, adapter.openIdle(fake.device(), null).failure())
         withTimeout(5_000) { session.watch() }
         assertTrue(fake.requests("idle").isEmpty())
     }
@@ -243,6 +246,86 @@ class MpdRendererTest {
         assertEquals("mpd-room", adapter.connect(device, null).value())
         assertEquals(NetworkFailure.STALE_RESPONSE, late.await().failure())
         assertEquals(2, fake.connections)
+    }
+
+    @Test fun aConnectOvertakenByDisconnectDoesNotLeaveItsSocketOpen() = runBlocking {
+        val fake = server()
+        val device = fake.device()
+        val adapter = MpdRendererAdapter(device, patient)
+        val gate = CountDownLatch(1)
+        fake.acceptGate = gate
+        val connecting = async(Dispatchers.Default) { adapter.connect(device, null) }
+        eventually { fake.connections == 1 }
+        assertTrue(adapter.disconnect(device) is NetworkResult.Success)
+        gate.countDown()
+        assertEquals(NetworkFailure.STALE_RESPONSE, connecting.await().failure())
+        eventually { 1 in fake.closedConnections }
+        assertEquals(NetworkFailure.OFFLINE, adapter.observeState(device, null).failure())
+    }
+
+    @Test fun aQueueReadThatAnObservationOvertookDoesNotUndoTheObservedChange() = runBlocking {
+        val fake = server()
+        val (_, session) = fake.session(patient)
+        session.connect()
+        session.readQueue()
+        val hold = CountDownLatch(1)
+        fake.holdListReply = hold
+        val reading = async(Dispatchers.Default) { session.readQueue() }
+        eventually { fake.requests("command_list_end").size == 2 }
+        // MPD has answered the read at the old version; the change and the observation come after it.
+        fake.addSong("http://nas.test/newer.flac")
+        val observing = async(Dispatchers.Default) { session.observe() }
+        delay(100)
+        hold.countDown()
+        assertEquals(0, reading.await().value().songs.size)
+        observing.await().value()
+        assertTrue(session.state.value.requiresQueueResync)
+    }
+
+    @Test fun aReconnectAlwaysRequiresAResyncEvenWhenTheVersionNumberIsTheSame() = runBlocking {
+        val fake = server()
+        val (_, session) = fake.session()
+        session.connect()
+        fake.addSong("http://nas.test/a.flac")
+        assertEquals(listOf("http://nas.test/a.flac"), session.readQueue().value().songs.map { it.uri })
+        assertFalse(session.state.value.requiresQueueResync)
+        val version = fake.version
+
+        // MPD restarted: the queue is another song, but the playlist version is numbered the same again.
+        fake.dropConnections()
+        fake.restart("http://nas.test/b.flac", sameVersion = version)
+        assertTrue(session.connect() is NetworkResult.Success)
+        assertEquals(version, fake.version)
+        assertTrue(session.state.value.requiresQueueResync)
+        assertEquals(listOf("http://nas.test/b.flac"), session.readQueue().value().songs.map { it.uri })
+        assertFalse(session.state.value.requiresQueueResync)
+    }
+
+    @Test fun aTimedOutReadIsReportedAsTimeoutAndNotRetriedOnItsClosedSocket() = runBlocking {
+        val fake = server()
+        val (_, session) = fake.session(retrying)
+        session.connect()
+        val before = fake.requests("status").size
+        fake.stalled += "status"
+        assertEquals(NetworkFailure.TIMEOUT, session.observe().failure())
+        assertEquals(before + 1, fake.requests("status").size)
+    }
+
+    @Test fun aChangeBetweenTheObservationAndTheIdleConnectionIsFoundWithoutWaitingForTheNextWindow() = runBlocking {
+        val fake = server()
+        val (_, session) = fake.session(patient)
+        session.connect()
+        session.readQueue()
+        val gate = CountDownLatch(1)
+        fake.acceptGate = gate
+        val watching = launch(Dispatchers.Default) { session.watch() }
+        // The idle connection exists on the client side but MPD has not made it yet.
+        eventually { fake.connections == 2 }
+        fake.addSong("http://nas.test/in-the-gap.flac")
+        gate.countDown()
+        // Observing after the connection exists sees it now; waiting for the idle window would take 10 s.
+        withTimeout(3_000) { while (!session.state.value.requiresQueueResync) delay(10) }
+        watching.cancelAndJoin()
     }
 
     @Test fun aTimedOutObservationLeavesNoObservation() = runBlocking {

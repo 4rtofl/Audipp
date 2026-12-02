@@ -31,11 +31,20 @@ internal class MpdConnection private constructor(private val socket: Socket) : C
     private val requests = Mutex()
     val isClosed: Boolean get() = socket.isClosed
 
-    suspend fun request(command: ByteArray, length: Int = command.size): MpdReply {
-        val reply = requests.withLock { socketIo(socket) { exchange(command, length) } }
-        reply.ack?.let { throw MpdFailure(ackFailure(it)) }
-        return reply
-    }
+    suspend fun request(command: ByteArray, length: Int = command.size): MpdReply = request(command, length) { it }
+
+    /**
+     * [handle] runs before the next request may start, so what a reply changes is applied in the order
+     * MPD answered; a slow handler can never be overtaken by a newer reply.
+     */
+    suspend fun <T> request(command: ByteArray, length: Int = command.size, handle: (MpdReply) -> T): T =
+        requests.withLock {
+            socketIo(socket) {
+                val reply = exchange(command, length)
+                reply.ack?.let { throw MpdFailure(ackFailure(it)) }
+                handle(reply)
+            }
+        }
 
     private fun exchange(command: ByteArray, length: Int): MpdReply = try {
         output.write(command, 0, length)

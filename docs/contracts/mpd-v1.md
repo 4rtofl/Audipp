@@ -19,13 +19,13 @@ FR-NET-02・FR-NET-03 → DD-NET-01・DD-NET-03 → TEST-NET-01・TEST-QUEUE-01 
 
 ## 操作と idle の分離
 
-- 制御用接続（`status`・操作・queue 取得）と idle 用接続は別の TCP 接続。1接続に1リクエストだけ送る。取消・timeout・応答の形式違反では、その接続を閉じる（残った応答が次の応答に取り違えられるため）。閉じた後は `OFFLINE` を返し、アダプターは自動で再接続しない。再接続は所有者の `connect()` だけ。
-- `MpdRendererSession.watch()` は「`status` で観測 → idle で変化待ち」を繰り返す。idle の待ち時間は操作 timeout と同じで、待ち時間内に変化が無い（`TIMEOUT`）場合は待機用の接続を閉じ、次の周回で新しく開く。接続を開き直す間の変化は、周回の先頭の `status` で見つかる。切断・権限・非対応・出力先変更など `TIMEOUT` 以外の失敗では `watch()` が終了する。呼出側が必要な間だけ起動し、取消すれば idle 用 socket を閉じる。
+- 制御用接続（`status`・操作・queue 取得）と idle 用接続は別の TCP 接続。1接続に1リクエストだけ送る。取消・timeout・応答の形式違反では、その接続を閉じる（残った応答が次の応答に取り違えられるため）。閉じた後は `OFFLINE` を返し、アダプターは自動で再接続しない。再接続は所有者の `connect()` だけ。接続の途中で `disconnect` または新しい `connect` が行われた場合、先行した `connect` は `STALE_RESPONSE` になり、その接続は登録せず閉じる。`MpdRendererSession` は再試行しない（1回だけ試行する）。閉じた接続での再試行は本来の失敗（`TIMEOUT` など）を `OFFLINE` に置き換えるだけのため、再試行は所有者が `connect()` し直して行う。
+- `MpdRendererSession.watch()` は「idle 用接続を開く → `status` で観測 → idle で変化待ち」を繰り返す。MPD は接続を作った時点から、idle 待ちでない間の変化も溜めて次の `idle` で通知する（[MPD protocol](https://mpd.readthedocs.io/en/stable/protocol.html) の `idle`）。接続を開いた後に観測する順にすることで、観測から idle 開始までの隙間の変化を取りこぼさない。idle の待ち時間は操作 timeout と同じで、待ち時間内に変化が無い（`TIMEOUT`）場合は待機用の接続を閉じ、次の周回で新しく開く。切断・権限・非対応・出力先変更など `TIMEOUT` 以外の失敗では `watch()` が終了する。`OFFLINE` で終了するときは制御用接続でも観測し、`state` を `OFFLINE` にする。呼出側が必要な間だけ起動し、取消すれば idle 用 socket を閉じる。
 - 操作の受理（`ACKNOWLEDGED`）は MPD が `OK` を返した事実だけ。再生状態は操作後の `status` で別に観測する。応答を受け取れない操作は `TIMEOUT` / `OFFLINE` の失敗で、`UNCONFIRMED`。自動で再送せず、成功とみなさない。MPD の `ACK` は、権限（3・4）→ `AUTH_REQUIRED`、未知のコマンド（5）→ `UNSUPPORTED`、存在しない対象（50）→ `MISSING`、その他 → `INVALID_INPUT` とする。
 
 ## queue の再同期
 
-- アダプターは「Audipp が最後に読んだ、または自分で書いた playlist version」を基準にする。`status` の `playlist` が基準と違えば、他のクライアントによる変更とみなし `requiresQueueResync` を立てる。基準が無い（まだ queue を読んでいない）間も立てる。基準は再接続をまたいで保持するため、切断中に変わった queue も再接続後の最初の観測で分かる。
+- アダプターは「その接続で Audipp が最後に読んだ、または自分で書いた playlist version」を基準にする。`status` の `playlist` が基準と違えば、他のクライアントによる変更とみなし `requiresQueueResync` を立てる。基準が無い（まだ queue を読んでいない）間も立てる。基準は新しい接続では持ち越さない。playlist version は MPD の1回の起動の中でだけ比較でき、再起動で振り直されて同じ番号に戻りうるため、再接続の後は版が同じでも必ず再同期を要求する。版は応答の到着順に、次の要求を送る前に取り込む。古い `readQueue` の結果が、先に観測した外部変更を取り消すことはない。
 - `RendererObservation.queueVersion` は MPD では使わない。Audipp 自身の書込みと外部変更を #49 の版の比較では区別できないため、アダプターが基準と照合し、`MpdRendererSession` が `requiresQueueResync` を設定・解除する。
 - `readQueue()` は `status` と `playlistinfo 0:1000` を1つの command list で取得し、版・件数・位置・ID・現在の `songid`（queue 内に存在するか）を照合してから、その版を新しい基準にして `requiresQueueResync` を解除する。1,000件を超える queue は `DIRECTORY_LIMIT_EXCEEDED`。Audipp の順序を MPD へ自動で書き戻さない。
 - 再生中の `songid` と Audipp の曲（`SourceId`）の対応付けは行わない。MPD の queue ID と Audipp の ID は別の所有権であり、対応付けと取込み後の queue 表示は #123 / #83 の範囲。
@@ -40,4 +40,4 @@ FR-NET-02・FR-NET-03 → DD-NET-01・DD-NET-03 → TEST-NET-01・TEST-QUEUE-01 
 
 `FakeMpdServer`（JVM の loopback ソケットで MPD の引用規則と `commands` を再現する）で、成功・`ACK` 拒否・timeout・切断・外部 queue 変更・取消を試験する（`MpdRendererTest`）。結果は[検証台帳](../traceability/results.json)に記録する。
 
-未実施: 実際の MPD（mpd 本体、BubbleUPnP 等）との相互運用、Android の LAN 権限・ネットワーク選択、Galaxy / FiiO 実機、音声出力。Fake の結果を実機・実サーバーの成功として扱わない。MPD にはサーバーを識別する情報がなく、利用者が指定した endpoint の ID が別の機器に付け替わった場合（DHCP の再割当て等）は検出できない。LAN 画面・接続設定は #123、Service 連続再生への接続は #83。
+未実施: 実際の MPD（mpd 本体、BubbleUPnP 等）との相互運用、Android の LAN 権限・ネットワーク選択、Galaxy / FiiO 実機、音声出力。idle が待機外の変化を溜める挙動は公式資料に基づく Fake の再現で、実サーバーでは未確認。Fake の結果を実機・実サーバーの成功として扱わない。MPD にはサーバーを識別する情報がなく、利用者が指定した endpoint の ID が別の機器に付け替わった場合（DHCP の再割当て等）は検出できない。LAN 画面・接続設定は #123、Service 連続再生への接続は #83。

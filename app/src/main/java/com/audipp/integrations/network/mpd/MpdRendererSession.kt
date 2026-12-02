@@ -30,8 +30,11 @@ internal class MpdRendererSession(
     credentials: NetworkCredentials? = null,
     credential: NetworkCredential? = null,
 ) {
-    private val client = NetworkRendererClient(adapter, device, context, currentContext, calls, credentials, credential)
-    private val access = NetworkAccess(device.endpoint, calls, credentials, credential)
+    // A failed or timed-out request closes its connection, so a retry would only find it closed and replace
+    // the real reason with OFFLINE. The owner retries by connecting again.
+    private val singleAttempt = NetworkCalls(calls.policy.copy(maxAttempts = 1))
+    private val client = NetworkRendererClient(adapter, device, context, currentContext, singleAttempt, credentials, credential)
+    private val access = NetworkAccess(device.endpoint, singleAttempt, credentials, credential)
     private val observing = Mutex()
     val state = client.state
 
@@ -69,9 +72,19 @@ internal class MpdRendererSession(
     /** Returns when the connection is lost, the output changes, or MPD cannot report changes. */
     suspend fun watch() {
         while (rejection() == null) {
+            val idle = access.call(retrySafe = false, rejection = ::rejection) { adapter.openIdle(device, it) }
+            if (idle is NetworkResult.Failure) {
+                if (idle.reason == NetworkFailure.TIMEOUT) continue
+                if (idle.reason == NetworkFailure.OFFLINE) observe()
+                return
+            }
             if (observe() is NetworkResult.Failure) return
-            val change = access.call(retrySafe = false, rejection = ::rejection) { adapter.awaitChange(device, it) }
-            if (change is NetworkResult.Failure && change.reason != NetworkFailure.TIMEOUT) return
+            val change = access.call(retrySafe = false, rejection = ::rejection) { adapter.awaitChange(device) }
+            if (change is NetworkResult.Failure && change.reason != NetworkFailure.TIMEOUT) {
+                // Publish what the control connection says, so a lost server is not left shown as CONNECTED.
+                if (change.reason == NetworkFailure.OFFLINE) observe()
+                return
+            }
         }
     }
 

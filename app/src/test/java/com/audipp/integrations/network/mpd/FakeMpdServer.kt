@@ -8,6 +8,7 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
 internal val allMpdCommands = setOf(
@@ -41,6 +42,10 @@ internal class FakeMpdServer(
     @Volatile var state = "stop"
     @Volatile var ignorePlay = false
     @Volatile var oversizedStatus = false
+    /** New connections are held (before their greeting) until this opens. */
+    @Volatile var acceptGate: CountDownLatch? = null
+    /** The reply of the next command list is computed, then held until this opens. */
+    @Volatile var holdListReply: CountDownLatch? = null
     val rejections = ConcurrentHashMap<String, Int>()
     val stalled = ConcurrentHashMap.newKeySet<String>()
 
@@ -67,6 +72,14 @@ internal class FakeMpdServer(
         changes++
     }
 
+    /** A server restart that happens to renumber the queue to the same playlist version. */
+    fun restart(uri: String, sameVersion: Long) = synchronized(monitor) {
+        queue.clear()
+        queue += Song(nextId++, uri)
+        version = sameVersion
+        changes++
+    }
+
     fun dropConnections() = sockets.forEach { try { it.close() } catch (_: IOException) {} }
 
     override fun close() {
@@ -78,6 +91,9 @@ internal class FakeMpdServer(
         try {
             val input = socket.getInputStream().bufferedReader(Charsets.UTF_8)
             val output = socket.getOutputStream()
+            acceptGate?.await()
+            // Like MPD, a connection is told about every change since it was made, even while it is not idle.
+            var delivered = synchronized(monitor) { changes }
             fun send(text: String) { output.write(text.toByteArray(Charsets.UTF_8)); output.flush() }
             send(greeting)
             var authenticated = password == null
@@ -101,6 +117,7 @@ internal class FakeMpdServer(
                                 }
                             }
                             list = null
+                            holdListReply?.await()
                             send(body.toString() + "OK\n")
                         }
                         list != null -> list.add(tokens)
@@ -111,14 +128,14 @@ internal class FakeMpdServer(
                         }
                         tokens.first() == "idle" -> {
                             if (!authenticated || "idle" !in commands) throw Ack(4)
-                            val start = synchronized(monitor) { changes }
                             var closed = false
                             socket.soTimeout = 50
-                            while (!closed && synchronized(monitor) { changes } == start) {
+                            while (!closed && synchronized(monitor) { changes } == delivered) {
                                 try { closed = input.read() < 0 } catch (_: SocketTimeoutException) { /* still waiting */ }
                             }
                             socket.soTimeout = 0
                             if (closed) break
+                            delivered = synchronized(monitor) { changes }
                             send("changed: playlist\nOK\n")
                         }
                         else -> send(execute(tokens, authenticated) + "OK\n")
