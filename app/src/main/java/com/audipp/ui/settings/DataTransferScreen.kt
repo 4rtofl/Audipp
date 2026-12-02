@@ -1,6 +1,7 @@
 package com.audipp.ui.settings
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -10,11 +11,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -29,8 +28,8 @@ import java.time.ZoneId
 
 @Composable
 internal fun DataTransferContent() {
-    val activity = LocalContext.current as ComponentActivity
-    val model = remember(activity) { ViewModelProvider(activity)[DataTransferViewModel::class.java] }
+    val activity = checkNotNull(LocalActivity.current) as ComponentActivity
+    val model = ViewModelProvider(activity)[DataTransferViewModel::class.java]
     val state by model.state.collectAsStateWithLifecycle()
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) model.export(uri)
