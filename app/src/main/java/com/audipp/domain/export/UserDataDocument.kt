@@ -59,7 +59,7 @@ data class ExportedPlaylistEntry(
 data class ExportedHistory(
     /** 全履歴削除ごとに増える世代。これより古い世代の書き出しからは履歴を戻さない。 */
     val deletionGeneration: Long,
-    /** 終了した試行だけ。途中の試行は、移行先で途中の値のまま固まるため書き出さない。 */
+    /** 終了時刻のある試行だけ。終了時刻のない試行は、移行先で途中の値のまま固まるため書き出さない。 */
     val events: List<ExportedPlayEvent>,
 )
 

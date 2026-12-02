@@ -44,5 +44,9 @@ class DataTransferViewModel(application: Application) : AndroidViewModel(applica
         job = viewModelScope.launch { block() }
     }
 
-    override fun onCleared() = devices.close()
+    /** 反映の途中なら、完了を待ってから保管先を閉じる。 */
+    override fun onCleared() {
+        val running = job?.takeIf { !it.isCompleted } ?: return devices.close()
+        running.invokeOnCompletion { devices.close() }
+    }
 }

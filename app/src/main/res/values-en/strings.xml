@@ -231,7 +231,7 @@
     <string name="data_transfer_export_review">Review what will be exported</string>
     <string name="data_transfer_export_contents">Contents: settings, %1$d playlists, %2$d history events, %3$d device profiles.</string>
     <string name="data_transfer_export_sensitive">Playback history shows what you listened to and when. The file is not encrypted, so be careful where you save it and who you give it to. Credentials such as passwords and tokens, music files, folder references, artwork, consent records, and sharing scope are not included.</string>
-    <string name="data_transfer_export_excluded">Left out: %1$d tracks and history events from external services, %2$d history events still playing or in a form that cannot be imported, %3$d impulse response file references.</string>
+    <string name="data_transfer_export_excluded">Left out: %1$d tracks and history events from external services, %2$d history events with no end time (for example, left after a forced stop) or in a form that cannot be imported, %3$d impulse response file references.</string>
     <string name="data_transfer_export_write">Choose a location and export</string>
     <string name="data_transfer_exported">Exported.</string>
     <string name="data_transfer_export_too_large">The data is too large to export (limit 16 MiB), so nothing was exported.</string>

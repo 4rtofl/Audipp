@@ -13,6 +13,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,7 +70,8 @@ class DataTransferController(private val store: UserDataStore) {
     suspend fun import() {
         val ready = mutableState.value as? DataTransferState.ImportReady ?: return
         run(DataTransferState.ImportFailed, cancellable = false) {
-            DataTransferState.Imported(store.apply(ready.document))
+            // 保管先ごとに確定する反映は、画面が閉じても途中で止めない。
+            DataTransferState.Imported(withContext(NonCancellable) { store.apply(ready.document) })
         }
     }
 

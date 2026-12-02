@@ -4617,7 +4617,7 @@
     "outcome": "PASS",
     "execution": "EXECUTED",
     "permission": "NOT_REQUIRED",
-    "reason": "2026-12-02、Linux x86_64 の JDK 17 で ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug が成功した。単体試験は 654 件（skip 1、失敗 0）、Lint はエラー 0・警告 10。本人データの書き出し（内容・Provider 履歴と IR 参照の除外・秘密や URI を含まないこと）、版・形式・破損・巨大入力・内容不整合の拒否、別の端末への復元、再取込で重複しないこと、書き込み失敗時のロールバック、保管先をまたぐ途中失敗後の再取込、書き出しの失敗・取消での出力先の削除、拒否したファイルが端末を変えないことを、巨大入力が木を作らず上限で拒否されること、再生中・壁時計の巻き戻り・未知のタイムゾーンの試行と外部サービスの曲を書き出しから外しても出力が丸ごと拒否されないことを含め、固定 fixture と API 35 の Robolectric（実 Room・DataStore）で確認した。",
+    "reason": "2026-12-02、Linux x86_64 の JDK 17 で ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug が成功した。単体試験は 654 件（skip 1、失敗 0）、Lint はエラー 0・警告 10。本人データの書き出し（内容・Provider 履歴と IR 参照の除外・秘密や URI を含まないこと）、版・形式・破損・巨大入力・内容不整合の拒否、別の端末への復元、再取込で重複しないこと、書き込み失敗時のロールバック、保管先をまたぐ途中失敗後の再取込、書き出しの失敗・取消での出力先の削除、拒否したファイルが端末を変えないことを、巨大入力が木を作らず上限で拒否されること、終了時刻のない試行・壁時計の巻き戻り・未知のタイムゾーンの試行と外部サービスの曲を書き出しから外しても出力が丸ごと拒否されないことを含め、固定 fixture と API 35 の Robolectric（実 Room・DataStore）で確認した。",
     "evidence": [
       "docs/contracts/user-data-export-v1.md",
       "app/src/test/java/com/audipp/domain/export/UserDataCodecTest.kt",

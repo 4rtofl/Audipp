@@ -30,7 +30,7 @@ data class ExportBundle(
     val document: UserDataDocument,
     /** 外部サービスの曲を含むプレイリスト項目と再生履歴。 */
     val excludedProviderItems: Int,
-    /** 再生中の試行と、読み込みの規則を満たさない試行（壁時計の巻き戻りなど）。 */
+    /** 終了時刻のない試行（強制終了などで残ったもの）と、読み込みの規則を満たさない試行（壁時計の巻き戻りなど）。 */
     val excludedHistoryEvents: Int,
     val excludedImpulseResponses: Int,
 )

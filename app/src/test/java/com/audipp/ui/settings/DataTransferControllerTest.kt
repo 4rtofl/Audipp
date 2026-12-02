@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -125,5 +126,28 @@ class DataTransferControllerTest {
         job.join()
         assertEquals(DataTransferState.Cancelled, controller.state.value)
         assertEquals(1, deleted.get())
+    }
+
+    @Test(timeout = 20000)
+    fun anImportThatIsCancelledWhileApplyingStillFinishesEveryStore() = runBlocking {
+        val source = devices.newDevice().apply { seedUserData() }
+        val output = ByteArrayOutputStream()
+        DataTransferController(source.store()).apply {
+            prepareExport()
+            export({ output }, { error("Nothing to delete") })
+        }
+        val target = devices.newDevice().apply { seedLibrary() }
+        val importer = DataTransferController(target.store())
+        importer.read { ByteArrayInputStream(output.toByteArray()) }
+
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { importer.import() }
+        job.cancel()
+        job.join()
+
+        val restored = target.store().collect().document
+        assertEquals(1, restored.playlists.size)
+        assertEquals(1, restored.history.events.size)
+        assertEquals(1, restored.deviceProfiles.profiles.size)
+        assertEquals(ThemeMode.LIGHT, restored.settings.theme)
     }
 }
