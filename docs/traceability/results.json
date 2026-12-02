@@ -4612,12 +4612,12 @@
     "test_ids": [
       "TEST-NET-01"
     ],
-    "commit": "5cb90e221a4558d51d9716cb8ecabe31865fa9f3",
+    "commit": "dd94b08563a8786a48220052b8e30a4df344364d",
     "stage": "CURRENT",
     "outcome": "PASS",
     "execution": "EXECUTED",
     "permission": "NOT_REQUIRED",
-    "reason": "2026-12-02、JVM の loopback ソケットで動く Fake MPD サーバーを使う単体試験22件が成功した。commands による機能判定と非対応コマンドを送らないこと、MPD 以外の応答の拒否、操作と idle が別接続であること、操作の受理と再生状態の分離、ACK 拒否・timeout・切断・パスワード、timeout 後に再送しないこと、引用による注入の防止と改行の拒否、応答サイズの上限、指定外の endpoint へ接続しないことを確認した。引き渡し検証（assembleDebug・単体試験647件〔skipped 1・失敗0〕・lintDebug）も成功した。",
+    "reason": "2026-12-02、JVM の loopback ソケットで動く Fake MPD サーバーを使う単体試験27件が成功した。commands による機能判定と非対応コマンドを送らないこと、MPD 以外の応答の拒否、操作と idle が別接続であること、操作の受理と再生状態の分離、ACK 拒否・timeout・切断・パスワード、timeout 後に再送しないこと、引用による注入の防止と改行の拒否、応答サイズの上限、指定外の endpoint へ接続しないこと、接続中に disconnect された接続の socket を残さないこと、timeout を再試行で OFFLINE に置き換えないことを確認した。引き渡し検証（assembleDebug・単体試験652件〔skipped 1・失敗0〕・lintDebug）も成功した。",
     "evidence": [
       "app/src/test/java/com/audipp/integrations/network/mpd/MpdRendererTest.kt",
       "app/src/test/java/com/audipp/integrations/network/mpd/FakeMpdServer.kt",
@@ -4636,12 +4636,12 @@
       "TEST-NET-01",
       "TEST-QUEUE-01"
     ],
-    "commit": "5cb90e221a4558d51d9716cb8ecabe31865fa9f3",
+    "commit": "dd94b08563a8786a48220052b8e30a4df344364d",
     "stage": "CURRENT",
     "outcome": "PASS",
     "execution": "EXECUTED",
     "permission": "NOT_REQUIRED",
-    "reason": "2026-12-02、Fake MPD サーバーで次を確認した。idle の通知で外部の queue 変更を requiresQueueResync に反映し、queue の取込みで解除する。Audipp 自身の書込みでは立てない。切断中に変わった queue を再接続後に検出し、切断後は自動再接続しない。idle の無変化 timeout を変更とみなさず、接続を開き直して観測し直す。出力先の変更で監視を終了し、queue 取得を STALE_RESPONSE で拒否する。取消で idle と接続中の socket を閉じる。再接続後に旧接続の応答を採用しない。",
+    "reason": "2026-12-02、Fake MPD サーバーで次を確認した。idle の通知で外部の queue 変更を requiresQueueResync に反映し、queue の取込みで解除する。Audipp 自身の書込みでは立てない。再接続の後は、MPD の再起動で版が同じ番号に戻っても必ず再同期を要求し、切断後は自動再接続しない。切断で watch が終わったとき state を OFFLINE にする。idle の無変化 timeout を変更とみなさず、接続を開き直して観測し直す。idle 用接続を開いた後に観測するので、その隙間の変更を次の timeout まで待たずに検出する。先行する readQueue の応答が、後から観測した外部変更を取り消さない。出力先の変更で監視を終了し、queue 取得を STALE_RESPONSE で拒否する。取消で idle と接続中の socket を閉じる。再接続後に旧接続の応答を採用しない。",
     "evidence": [
       "app/src/test/java/com/audipp/integrations/network/mpd/MpdRendererTest.kt",
       "docs/contracts/mpd-v1.md"
@@ -4657,7 +4657,7 @@
     "test_ids": [
       "TEST-NET-01"
     ],
-    "commit": "5cb90e221a4558d51d9716cb8ecabe31865fa9f3",
+    "commit": "dd94b08563a8786a48220052b8e30a4df344364d",
     "stage": "CURRENT",
     "outcome": "NOT_RUN",
     "execution": "NOT_RUN",
