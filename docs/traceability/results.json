@@ -4612,12 +4612,12 @@
     "test_ids": [
       "TEST-DATA-01"
     ],
-    "commit": "af10b9e93ec11594bd2e1a5e729fcd5499131583",
+    "commit": "0a583ed818d5d91a9945438f80cfd9d6174159dc",
     "stage": "CURRENT",
     "outcome": "PASS",
     "execution": "EXECUTED",
     "permission": "NOT_REQUIRED",
-    "reason": "2026-12-02、Linux x86_64 の JDK 17 で ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug が成功した。単体試験は 653 件（skip 1、失敗 0）、Lint はエラー 0・警告 10。本人データの書き出し（内容・Provider 履歴と IR 参照の除外・秘密や URI を含まないこと）、版・形式・破損・巨大入力・内容不整合の拒否、別の端末への復元、再取込で重複しないこと、書き込み失敗時のロールバック、保管先をまたぐ途中失敗後の再取込、書き出しの失敗・取消での出力先の削除、拒否したファイルが端末を変えないことを、固定 fixture と API 35 の Robolectric（実 Room・DataStore）で確認した。",
+    "reason": "2026-12-02、Linux x86_64 の JDK 17 で ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug が成功した。単体試験は 654 件（skip 1、失敗 0）、Lint はエラー 0・警告 10。本人データの書き出し（内容・Provider 履歴と IR 参照の除外・秘密や URI を含まないこと）、版・形式・破損・巨大入力・内容不整合の拒否、別の端末への復元、再取込で重複しないこと、書き込み失敗時のロールバック、保管先をまたぐ途中失敗後の再取込、書き出しの失敗・取消での出力先の削除、拒否したファイルが端末を変えないことを、巨大入力が木を作らず上限で拒否されること、再生中・壁時計の巻き戻り・未知のタイムゾーンの試行と外部サービスの曲を書き出しから外しても出力が丸ごと拒否されないことを含め、固定 fixture と API 35 の Robolectric（実 Room・DataStore）で確認した。",
     "evidence": [
       "docs/contracts/user-data-export-v1.md",
       "app/src/test/java/com/audipp/domain/export/UserDataCodecTest.kt",
@@ -4626,7 +4626,7 @@
       "app/src/test/java/com/audipp/data/export/UserDataFileTest.kt",
       "app/src/test/java/com/audipp/ui/settings/DataTransferControllerTest.kt"
     ],
-    "limitations": "Robolectric の模擬 framework での結果で、端末の計装試験ではない。32 MiB の上限は仮置きで、大量履歴のメモリ・時間は未計測。サーバー側と同期との結合は範囲外。"
+    "limitations": "Robolectric の模擬 framework での結果で、端末の計装試験ではない。16 MiB の上限は仮置きで、実機の Java ヒープでの巨大入力と大量履歴のメモリ・時間は未計測。画面の回転・Activity 再生成での状態保持（ViewModel）は単体試験の対象外で未確認。サーバー側と同期との結合は範囲外。"
   },
   {
     "case_id": "issue-116-user-data-export-import-unverified-2026-12-02",
@@ -4637,7 +4637,7 @@
     "test_ids": [
       "TEST-DATA-01"
     ],
-    "commit": "af10b9e93ec11594bd2e1a5e729fcd5499131583",
+    "commit": "0a583ed818d5d91a9945438f80cfd9d6174159dc",
     "stage": "CURRENT",
     "outcome": "NOT_RUN",
     "execution": "NOT_RUN",
