@@ -87,6 +87,11 @@ class NetworkRendererClient(
         }
     }
 
+    // For adapters whose queue version cannot tell the app's own writes from other clients' (MPD).
+    internal fun setQueueResync(required: Boolean) = synchronized(lock) {
+        publish(state.value.copy(requiresQueueResync = required))
+    }
+
     suspend fun disconnect(): NetworkResult<Unit> {
         synchronized(lock) {
             generation++

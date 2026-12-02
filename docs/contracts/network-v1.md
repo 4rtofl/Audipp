@@ -14,11 +14,11 @@
 
 `RendererAdapter`は`discover` / `connect` / `getCapabilities` / `sendCommand` / `observeState` / `disconnect`を提供する。`RendererDiscovery`は件数と重複IDを検査する。利用者が選択した1台の`RendererDevice`と`ResolutionContext`で`NetworkRendererClient`を構築する。接続応答IDが異なる場合、期限切れ、現在の出力先・経路・遷移が変わった場合は拒否する。各再試行も固定した同じIDだけを使う。
 
-所有者は1接続に1クライアントを割り当て、出力切替・Stop時にcontextの遷移を更新し、不要な要求を取消し、旧クライアントをdisconnectする。同じAdapterの同じ接続を複数所有者から操作しない。Adapterは機器IDを接続先と照合し、制御/監視用の資源を所有する。MPD等の実装では制御と監視を別接続にし、失敗・取消時のsocket/streamを解放する責務を持つ。切断後の遅延応答は接続世代が違うため状態に反映しない。旧接続のcleanupは出力選択が変わっていても旧IDに限定する。
+所有者は1接続に1クライアントを割り当て、出力切替・Stop時にcontextの遷移を更新し、不要な要求を取消し、旧クライアントをdisconnectする。同じAdapterの同じ接続を複数所有者から操作しない。Adapterは機器IDを接続先と照合し、制御/監視用の資源を所有する。MPD等の実装では制御と監視を別接続にし、失敗・取消時のsocket/streamを解放する責務を持つ。切断後の遅延応答は接続世代が違うため状態に反映しない。旧接続のcleanupは出力選択が変わっていても旧IDに限定する。 MPDの具体アダプターは[MPD v1](mpd-v1.md)を参照。
 
 `RendererCapabilities`は提供された操作、状態取得、独立キューの能力を分ける。未取得の機能を有効にしない。`remoteVolume`は0〜1の要求値であり、物理音圧・アンプ利得を保証しない。実機器の音量単位への変換と限界値確認はプロトコル実装が担う。
 
-`state: StateFlow<RendererSnapshot>`は対象のcontext、機器の申告である`RendererObservation`とローカルの取得時刻、操作の`CommandReceipt`、失敗を分離する。`ACKNOWLEDGED`も`UNCONFIRMED`もPLAYINGへ変換しない。再生操作を送っただけでは`observation`はnullのまま。対象IDが一致する新しいsequenceの観測だけを採用する。古い/別機器の応答で新しい観測を上書きしない。queue versionが変わった場合は`requiresQueueResync`を立て、内部キューを自動的に押し戻さない。
+`state: StateFlow<RendererSnapshot>`は対象のcontext、機器の申告である`RendererObservation`とローカルの取得時刻、操作の`CommandReceipt`、失敗を分離する。`ACKNOWLEDGED`も`UNCONFIRMED`もPLAYINGへ変換しない。再生操作を送っただけでは`observation`はnullのまま。対象IDが一致する新しいsequenceの観測だけを採用する。古い/別機器の応答で新しい観測を上書きしない。queue versionが変わった場合は`requiresQueueResync`を立て、内部キューを自動的に押し戻さない。queue versionで自分の書込みと外部変更を区別できないAdapter（MPD）は、基準と照合した結果をSession側で同じ`requiresQueueResync`に設定する。
 
 `observeState`は1回の有限な取得であり、自動的に常設監視を始めない。呼出側workerは必要な間だけ取得し、未取得・失敗・失効した状態を成功表示しない。過去の観測は将来の再生状態の保証ではない。UIはcontextと取得時刻を表示/鮮度判断に使い、切断やtimeout後に観測を推測で埋めない。継続監視・イベント欠落時の再取得・実キュー照合は各プロトコルとCoordinatorの接続範囲。
 
