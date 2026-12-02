@@ -4602,5 +4602,79 @@
     "reason": "2026-12-02、実機、TalkBack、英語表示と文字拡大の目視、API 23 は未実施。",
     "evidence": [],
     "limitations": "診断プレビュー（#126）と未実装機能の同意は今回の範囲外。"
+  },
+  {
+    "case_id": "E09-03-robolectric-lock-2026-12-02",
+    "requirement_ids": [
+      "FR-USE-06"
+    ],
+    "test_ids": [
+      "TEST-REC-01"
+    ],
+    "commit": "c633e923de7f8a77c95c832f426c06c9531e8bca",
+    "stage": "CURRENT",
+    "outcome": "BLOCKED",
+    "execution": "UNESTABLISHED",
+    "permission": "NOT_REQUIRED",
+    "reason": "初回の対象試験で Robolectric がホームディレクトリにロックを作成できず、DB 試験を開始できなかった。",
+    "evidence": [
+      "testDebugUnitTest の初回出力。PlaybackRankingsDatabaseTest のクラス初期化で FileNotFoundException。"
+    ],
+    "limitations": "DB 試験の結果は未取得。作業ツリー内の Gradle 初期化設定から既存の Android テスト用 JAR を指定し、再試行した。"
+  },
+  {
+    "case_id": "E09-03-focused-unit-tests-2026-12-02",
+    "requirement_ids": [
+      "FR-USE-06"
+    ],
+    "test_ids": [
+      "TEST-REC-01"
+    ],
+    "commit": "c633e923de7f8a77c95c832f426c06c9531e8bca",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "推薦・再生ランキング・検索と履歴 DAO の対象単体試験 13 件が成功した。",
+    "evidence": [
+      "testDebugUnitTest の JUnit XML。RecommendationsTest 5 件、PlaybackRankingsTest 5 件、PlaybackRankingsDatabaseTest 3 件。"
+    ],
+    "limitations": "ホスト上の試験。実 Provider には接続せず、許諾の有効・拒否・期限切れを固定入力で検査した。"
+  },
+  {
+    "case_id": "E09-03-device-provider-and-volume-2026-12-02",
+    "requirement_ids": [
+      "FR-USE-06"
+    ],
+    "test_ids": [
+      "TEST-REC-01"
+    ],
+    "commit": "c633e923de7f8a77c95c832f426c06c9531e8bca",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "Galaxy S25 を利用できず、実機、Android API 23／36 の計装、実 Provider 接続、大量履歴の計測は未実施。",
+    "evidence": [],
+    "limitations": "端末上の動作、契約下の接続と運用、大量履歴での処理時間・メモリ使用量は未確認。UI とスマートプレイリストの条件式・固定保存は関連 Issue の範囲。"
+  },
+  {
+    "case_id": "E09-03-gradle-2026-12-02",
+    "requirement_ids": [
+      "FR-USE-06"
+    ],
+    "test_ids": [
+      "TEST-REC-01"
+    ],
+    "commit": "c633e923de7f8a77c95c832f426c06c9531e8bca",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "指定の assembleDebug、testDebugUnitTest、lintDebug が成功した。単体試験は 630 件、失敗 0 件、スキップ 1 件。",
+    "evidence": [
+      "Gradle の BUILD SUCCESSFUL、testDebugUnitTest の JUnit XML、lint-results-debug.html。"
+    ],
+    "limitations": "Linux ホスト上での検証。Robolectric は作業ツリー内の一時設定でキャッシュ済み Android テスト用 JAR を参照した。"
   }
 ]
