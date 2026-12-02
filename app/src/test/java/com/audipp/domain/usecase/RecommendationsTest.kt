@@ -66,17 +66,34 @@ class RecommendationsTest {
     }
 
     @Test
-    fun emptyHistoryAndMetadataOnlyReturnInsufficientButEmptyCandidatesAreAllowed() = runBlocking {
+    fun genreMatchesAcrossWhitespaceAndCaseOnBothSides() = runBlocking {
+        val base = candidate("track")
+        val result = recommendTracks(
+            listOf(event("1").copy(genre = "Jazz "), event("2").copy(genre = "jazz")),
+            listOf(base.copy(item = base.item.copy(genre = " JAZZ "))),
+            null, ProviderPolicySnapshot(), 100,
+        )
+        val reason = result.tracks.single().reasons.single { it.factor == RecommendationFactor.GENRE }
+        assertEquals(1.0, reason.normalized, 1e-12)
+        assertEquals(35.0 / 80, reason.contribution, 1e-12)
+    }
+
+    @Test
+    fun insufficientHistoryDependsOnlyOnUsableHistoryFactors() = runBlocking {
         val base = candidate("track")
         val metadataOnly = base.copy(item = base.item.copy(artist = null, genre = null))
-        for ((history, candidate) in listOf(emptyList<RankingEvent>() to base, listOf(event("1")) to metadataOnly)) {
-            val result = recommendTracks(history, listOf(candidate), null, ProviderPolicySnapshot(), 100)
+        val history = listOf(event("1"))
+        val blankHistory = listOf(event("1").copy(artistDisplay = null, genre = " \t "))
+        for (insufficient in listOf(emptyList(), blankHistory)) {
+            val result = recommendTracks(insufficient, listOf(base), null, ProviderPolicySnapshot(), 100)
             assertTrue(result.insufficientHistory)
             assertTrue(result.tracks.isEmpty())
         }
-        val result = recommendTracks(listOf(event("1")), emptyList(), null, ProviderPolicySnapshot(), 100)
-        assertFalse(result.insufficientHistory)
-        assertTrue(result.tracks.isEmpty())
+        for (candidates in listOf(emptyList(), listOf(metadataOnly))) {
+            val result = recommendTracks(history, candidates, null, ProviderPolicySnapshot(), 100)
+            assertFalse(result.insufficientHistory)
+            assertTrue(result.tracks.isEmpty())
+        }
     }
 
     @Test

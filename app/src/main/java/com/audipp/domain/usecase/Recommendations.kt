@@ -65,7 +65,7 @@ internal suspend fun recommendTracks(
         for (artist in rankingArtistKeys(event.artistIds, event.artistDisplay).filterNotNull()) {
             if (artist.isNotBlank()) artistCounts.merge(artist, 1, Long::plus)
         }
-        event.genre?.takeUnless(String::isBlank)?.let { genreCounts.merge(it, 1, Long::plus) }
+        event.genre.recommendationGenreKey()?.let { genreCounts.merge(it, 1, Long::plus) }
         if (selectedHour != null && event.localStart()?.hour == selectedHour) {
             hourPlays++
             hourCounts.merge(event.trackId, 1, Long::plus)
@@ -75,7 +75,6 @@ internal suspend fun recommendTracks(
         return RecommendationResult(emptyList(), insufficientHistory = true)
     }
 
-    var hasEligibleCandidate = false
     val tracks = candidates.mapNotNull { candidate ->
         context.ensureActive()
         val source = candidate.source
@@ -89,7 +88,6 @@ internal suspend fun recommendTracks(
                     PermissionState.ALLOWED
             ) return@mapNotNull null
         }
-        hasEligibleCandidate = true
         val item = candidate.item
         val factors = buildList {
             val artists = rankingArtistKeys(candidate.artistIds, item.artist).filterNotNull()
@@ -98,8 +96,8 @@ internal suspend fun recommendTracks(
                 val count = artists.maxOf { artistCounts[it] ?: 0 }
                 add(RecommendationFactor.ARTIST to count.toDouble() / totalPlays)
             }
-            val genre = item.genre
-            if (genreCounts.isNotEmpty() && !genre.isNullOrBlank()) {
+            val genre = item.genre.recommendationGenreKey()
+            if (genreCounts.isNotEmpty() && genre != null) {
                 add(RecommendationFactor.GENRE to (genreCounts[genre] ?: 0).toDouble() / totalPlays)
             }
             if (hourPlays > 0) {
@@ -119,5 +117,8 @@ internal suspend fun recommendTracks(
         compareByDescending<RecommendedTrack> { it.score }.thenBy { it.item.trackId }.thenBy { it.item.variantId },
     ).distinctBy { it.item.trackId }.take(50)
 
-    return RecommendationResult(tracks, insufficientHistory = hasEligibleCandidate && tracks.isEmpty())
+    return RecommendationResult(tracks, insufficientHistory = false)
 }
+
+private fun String?.recommendationGenreKey(): String? =
+    this?.trim()?.takeIf(String::isNotEmpty)?.lowercase()
