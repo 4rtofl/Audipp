@@ -229,6 +229,22 @@ class MpdRendererTest {
         assertEquals(1, fake.requests("pause").size)
     }
 
+    @Test fun aReplyFromAReplacedConnectionIsNotAdopted() = runBlocking {
+        val fake = server()
+        val device = fake.device()
+        val adapter = MpdRendererAdapter(device, policy)
+        adapter.connect(device, null)
+        adapter.getCapabilities(device, null)
+        fake.stalled += "status"
+        val late = async(Dispatchers.Default) { adapter.observeState(device, null) }
+        eventually { fake.requests("status").isNotEmpty() }
+        // Reconnecting closes the old connection; whatever the old request ends with must not be taken as current.
+        fake.stalled -= "status"
+        assertEquals("mpd-room", adapter.connect(device, null).value())
+        assertEquals(NetworkFailure.STALE_RESPONSE, late.await().failure())
+        assertEquals(2, fake.connections)
+    }
+
     @Test fun aTimedOutObservationLeavesNoObservation() = runBlocking {
         val fake = server()
         val (_, session) = fake.session()
