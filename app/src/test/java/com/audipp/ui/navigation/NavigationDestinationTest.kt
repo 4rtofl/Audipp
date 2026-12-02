@@ -42,6 +42,21 @@ class NavigationDestinationTest {
     }
 
     @Test
+    fun settingsSectionsReturnToSettingsOnTheCallingTab() {
+        val library = NavigationDestination(NavigationTab.LIBRARY, null)
+        val settings = library.copy(page = NavigationPage.SETTINGS)
+        for (page in listOf(
+            NavigationPage.APPEARANCE, NavigationPage.UPNP, NavigationPage.HELP,
+            NavigationPage.DATA_HANDLING, NavigationPage.LICENSES,
+        )) {
+            val details = settings.copy(page = page)
+            assertEquals(details, details.openNowPlaying().back())
+            assertEquals(settings, details.back())
+            assertEquals(library, details.back()?.back())
+        }
+    }
+
+    @Test
     fun expandingTheMiniPlayerLayersNowPlayingOverTheCurrentScreenAndBackReturnsToIt() {
         val queue = NavigationDestination(NavigationTab.SEARCH, NavigationPage.QUEUE)
         val tabRoot = NavigationDestination(NavigationTab.LIBRARY, null)

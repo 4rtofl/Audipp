@@ -4519,5 +4519,88 @@
     "reason": "2026-12-01時点で、実サーバーへの配備、Android端末との結合、端末個別の失効、端末の未送信データの保持、バックアップからの復旧、負荷と長期の削除記録量は未実施。",
     "evidence": [],
     "limitations": "列挙した項目の結果は未確認。"
+  },
+  {
+    "case_id": "issue-87-settings-host-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-04",
+      "FR-UI-05",
+      "NFR-UX-01"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "ed35464111f824b19aecfc4268a7db67a3d4c450",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、司令塔が ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest を実行し、成功した。単体試験は617件、失敗0件、skip 1件。",
+    "evidence": [
+      "司令塔が報告した Issue #87 の検証結果（2026-12-02）"
+    ],
+    "limitations": "ホストでのビルド・単体試験・Lint と計装試験 APK の組み立ての結果に限る。"
+  },
+  {
+    "case_id": "issue-87-settings-instrumentation-api36-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-04",
+      "FR-UI-05",
+      "NFR-UX-01",
+      "FR-UI-02"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "ed35464111f824b19aecfc4268a7db67a3d4c450",
+    "stage": "CURRENT",
+    "outcome": "FAIL",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、API 36 の一時エミュレーター（Pixel 2 相当）で計装試験101件を実行し、100件成功、1件失敗。失敗したのは LibraryUiTest.theViewSurvivesRotationAndLostAccessOffersPickingTheFolderAgain。",
+    "evidence": [
+      "司令塔が報告した Issue #87 の検証結果（2026-12-02）"
+    ],
+    "limitations": "失敗した試験は、この変更を含まない main 6f2452a でも失敗したことがある既知の不安定な試験。"
+  },
+  {
+    "case_id": "issue-87-restore-two-phase-api36-2026-12-02",
+    "requirement_ids": [
+      "FR-PLY-04",
+      "NFR-REL-03"
+    ],
+    "test_ids": [
+      "TEST-RESTORE-01"
+    ],
+    "commit": "ed35464111f824b19aecfc4268a7db67a3d4c450",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、API 36 の一時エミュレーター（Pixel 2 相当）で復元の2段階試験が成功した。",
+    "evidence": [
+      "司令塔が報告した Issue #87 の検証結果（2026-12-02）"
+    ],
+    "limitations": "復元の2段階試験の結果に限る。API 23 と実機は未実施。"
+  },
+  {
+    "case_id": "issue-87-settings-unverified-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-04",
+      "FR-UI-05",
+      "NFR-UX-01",
+      "NFR-A11Y-01"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "ed35464111f824b19aecfc4268a7db67a3d4c450",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、実機、TalkBack、英語表示と文字拡大の目視、API 23 は未実施。",
+    "evidence": [],
+    "limitations": "診断プレビュー（#126）と未実装機能の同意は今回の範囲外。"
   }
 ]

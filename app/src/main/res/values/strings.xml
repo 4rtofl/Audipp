@@ -204,4 +204,26 @@
     <string name="source_issue_limit">フォルダの深さ・項目数・メモリの上限に達したため、途中で止めました。</string>
     <string name="source_issue_storage">ライブラリへ保存できませんでした。</string>
     <string name="source_issue_superseded">同じフォルダの新しい読み込みが始まったため止めました。</string>
+    <string name="settings_general">通常設定</string>
+    <string name="settings_advanced">高度な設定</string>
+    <string name="settings_help">ヘルプ</string>
+    <string name="settings_data_handling">データの扱い</string>
+    <string name="settings_licenses">ライセンス</string>
+    <string name="settings_help_volume">安全な音量で再生する</string>
+    <string name="settings_help_volume_body">再生前に Android のメディア音量を下げてください。Audipp は USB DAC 本体の音量を読み取りません。未承認の USB 出力先では確認を求めます。一度承認した同じ出力先で再開すると、確認が表示されないことがあります。再生や再開の前に、USB DAC やアンプ本体の音量を確認してください。</string>
+    <string name="settings_help_confirmation">出力先の確認</string>
+    <string name="settings_help_confirmation_body">Audipp は端末での再生を始めるときに、音量をゼロにして出力先を確認します。使用中の出力先が変わったり外れたりしたことを検知すると、一時停止します。「確認待ち」と表示されたら、Audipp の出力は無音です。接続と音量を確かめ、プレイヤーに表示されたボタンで確認または再確認してください。</string>
+    <string name="settings_help_evidence">再生画面の表示の意味</string>
+    <string name="settings_help_source_body">「ソース形式」は音源から取得したコーデックやサンプルレートなどです。ここで分かるのは音源の情報までです。</string>
+    <string name="settings_help_route_body">「出力先」は再生中に Android 経由で観測した出力の種類です。観測できないときは不明として扱います。実際の出力形式や DAC の測定値はこの表示からは分からず、Bit-perfect かどうかも判定できません。</string>
+    <string name="settings_data_on_device">端末に保存するデータ</string>
+    <string name="settings_data_library_body">選んだ音楽フォルダと音源の参照先、曲名や形式などの情報、キュー、プレイリスト、再開位置、再生履歴を端末内のライブラリに保存します。音楽ファイルは参照先から読み取ります。</string>
+    <string name="settings_data_settings_body">外観で選んだテーマを端末内に保存します。UPnP 出力画面で選んだネットワークや機器、手入力した接続先は画面を開いている間だけ使います。</string>
+    <string name="settings_data_outside_app">アプリの外とやり取りするデータ</string>
+    <string name="settings_data_upnp_body">UPnP 出力で「機器を探す」を押すと、選んだ LAN に探索要求を送ります。一覧から機器を選ぶ前に、応答した候補へ順に HTTP で機器の説明を求め、取得できた機器名を一覧に表示します。接続先を指定して探すと、その機器の説明を取得します。機器への接続時には機器とサービスの説明を取得し、対応する機器には接続中に再生状態を問い合わせます。</string>
+    <string name="settings_data_media_body">メディア通知と再生操作のため、再生状態や現在の項目の情報を Android のメディアセッションに渡します。Audipp 以外では、Android が信頼済みと判定したコントローラーがセッションに接続できます。</string>
+    <string name="settings_license_audipp" translatable="false">Mozilla Public License Version 2.0</string>
+    <string name="settings_license_entry" translatable="false">%1$s\n%2$s</string>
+    <string name="settings_licenses_empty">表示できる依存ライブラリのライセンス情報がありません。「戻る」で設定に戻れます。</string>
+    <string name="settings_licenses_failed">依存ライブラリのライセンス一覧を読み込めませんでした。「再試行」で読み込み直せます。</string>
 </resources>
