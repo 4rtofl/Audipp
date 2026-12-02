@@ -4602,5 +4602,48 @@
     "reason": "2026-12-02、実機、TalkBack、英語表示と文字拡大の目視、API 23 は未実施。",
     "evidence": [],
     "limitations": "診断プレビュー（#126）と未実装機能の同意は今回の範囲外。"
+  },
+  {
+    "case_id": "issue-116-user-data-export-import-unit-2026-12-02",
+    "requirement_ids": [
+      "NFR-PRIV-02",
+      "FR-USE-03"
+    ],
+    "test_ids": [
+      "TEST-DATA-01"
+    ],
+    "commit": "af10b9e93ec11594bd2e1a5e729fcd5499131583",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、Linux x86_64 の JDK 17 で ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug が成功した。単体試験は 653 件（skip 1、失敗 0）、Lint はエラー 0・警告 10。本人データの書き出し（内容・Provider 履歴と IR 参照の除外・秘密や URI を含まないこと）、版・形式・破損・巨大入力・内容不整合の拒否、別の端末への復元、再取込で重複しないこと、書き込み失敗時のロールバック、保管先をまたぐ途中失敗後の再取込、書き出しの失敗・取消での出力先の削除、拒否したファイルが端末を変えないことを、固定 fixture と API 35 の Robolectric（実 Room・DataStore）で確認した。",
+    "evidence": [
+      "docs/contracts/user-data-export-v1.md",
+      "app/src/test/java/com/audipp/domain/export/UserDataCodecTest.kt",
+      "app/src/test/java/com/audipp/domain/export/ImportPlannerTest.kt",
+      "app/src/test/java/com/audipp/data/export/UserDataStoreTest.kt",
+      "app/src/test/java/com/audipp/data/export/UserDataFileTest.kt",
+      "app/src/test/java/com/audipp/ui/settings/DataTransferControllerTest.kt"
+    ],
+    "limitations": "Robolectric の模擬 framework での結果で、端末の計装試験ではない。32 MiB の上限は仮置きで、大量履歴のメモリ・時間は未計測。サーバー側と同期との結合は範囲外。"
+  },
+  {
+    "case_id": "issue-116-user-data-export-import-unverified-2026-12-02",
+    "requirement_ids": [
+      "NFR-PRIV-02",
+      "FR-USE-03"
+    ],
+    "test_ids": [
+      "TEST-DATA-01"
+    ],
+    "commit": "af10b9e93ec11594bd2e1a5e729fcd5499131583",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、端末内の履歴削除の世代（#131）が未実装のため、削除後の履歴が復活しないことは実データで確認していない（削除世代の判定は純粋ロジックの単体試験のみ）。実機（S25）、文書作成・文書を開く画面の実操作、文言と TalkBack、API 23／36 の計装、サーバーの本人データ出力は未実施。",
+    "evidence": [],
+    "limitations": "書き出す世代は #131 まで 0 固定。完成レビュー（#153）では、削除後の復活防止と実機での書き出し・読み込みを別に確認する。"
   }
 ]
