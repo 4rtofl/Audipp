@@ -18,6 +18,7 @@ import com.audipp.domain.export.HistoryDeletion
 import com.audipp.domain.export.ImportPlan
 import com.audipp.domain.export.LocalUserData
 import com.audipp.domain.export.UserDataDocument
+import com.audipp.domain.export.isImportable
 import com.audipp.domain.export.planImport
 import com.audipp.domain.export.toDomain
 import com.audipp.domain.export.toExported
@@ -27,7 +28,10 @@ import kotlinx.coroutines.flow.first
 /** 書き出しの内容と、含めなかった件数。利用者へ書き出す前に示す。 */
 data class ExportBundle(
     val document: UserDataDocument,
-    val excludedProviderEvents: Int,
+    /** 外部サービスの曲を含むプレイリスト項目と再生履歴。 */
+    val excludedProviderItems: Int,
+    /** 再生中の試行と、読み込みの規則を満たさない試行（壁時計の巻き戻りなど）。 */
+    val excludedHistoryEvents: Int,
     val excludedImpulseResponses: Int,
 )
 
@@ -52,6 +56,10 @@ class UserDataStore internal constructor(
         val trackLabels = snapshot.trackLabels.associateBy { it.trackId }
         val items = snapshot.items.groupBy { it.playlistId }
         val segments = snapshot.segments.groupBy { it.eventId }
+        val exportedEvents = snapshot.events.mapNotNull { event ->
+            val label = trackLabels[event.trackId]
+            event.toExported(label?.title, label?.artist, segments[event.id].orEmpty())?.takeIf { it.isImportable() }
+        }
         val document = UserDataDocument(
             exportedAtUtcMs = clock(),
             settings = ExportedSettings(
@@ -68,10 +76,7 @@ class UserDataStore internal constructor(
             },
             history = ExportedHistory(
                 deletionGeneration = HistoryDeletion.NONE.generation,
-                events = snapshot.events.map { event ->
-                    val label = trackLabels[event.trackId]
-                    event.toExported(label?.title, label?.artist, segments[event.id].orEmpty())
-                },
+                events = exportedEvents,
             ),
             deviceProfiles = ExportedDeviceProfiles(
                 devices.components().map { it.toExported() },
@@ -79,7 +84,8 @@ class UserDataStore internal constructor(
             ),
         )
         return ExportBundle(
-            document, snapshot.providerEventCount, profiles.sumOf { it.presets.count { p -> p.impulseResponseUri != null } },
+            document, snapshot.providerItemCount, snapshot.events.size - exportedEvents.size,
+            profiles.sumOf { it.presets.count { p -> p.impulseResponseUri != null } },
         )
     }
 
@@ -123,16 +129,18 @@ class UserDataStore internal constructor(
 }
 
 private fun PlayEventEntity.toExported(title: String?, artist: String?, segments: List<PlaySegmentEntity>) =
-    ExportedPlayEvent(
-        id, sessionId, entryId, trackId, variantId, sourceId, sourceKind, codec, startUtcMs, timeZone,
-        sourceDurationMs, endUtcMs, playedMs, qualified, title, artist,
-        segments.map {
-            ExportedPlaySegment(
-                it.id, it.startUtcMs, it.timeZone, it.listenedMs, it.sourceStartMs, it.sourceEndMs,
-                it.speed, it.routeId, it.profileId,
-            )
-        },
-    )
+    endUtcMs?.let { end ->
+        ExportedPlayEvent(
+            id, sessionId, entryId, trackId, variantId, sourceId, sourceKind, codec, startUtcMs, timeZone,
+            sourceDurationMs, end, playedMs, qualified, title, artist,
+            segments.map {
+                ExportedPlaySegment(
+                    it.id, it.startUtcMs, it.timeZone, it.listenedMs, it.sourceStartMs, it.sourceEndMs,
+                    it.speed, it.routeId, it.profileId,
+                )
+            },
+        )
+    }
 
 private fun ExportedPlayEvent.toEntity() = PlayEventEntity(
     id, sessionId, entryId, trackId, variantId, sourceId, sourceKind, codec, startUtcMs, timeZone,

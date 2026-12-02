@@ -42,9 +42,16 @@ internal class UserDataDevice(
     suspend fun seedLibrary() {
         library.libraryDao().save(
             LibraryBatch(
-                sources = listOf(SourceEntity("source", SourceKind.LOCAL, updatedAt = 1)),
-                tracks = listOf(TrackEntity("track", title = "Song", artistDisplay = "Band")),
-                variants = listOf("variant-a", "variant-b").map { VariantEntity(it, "track", "source") },
+                sources = listOf(
+                    SourceEntity("source", SourceKind.LOCAL, updatedAt = 1),
+                    SourceEntity("provider-source", SourceKind.PROVIDER, "service", "item", updatedAt = 1),
+                ),
+                tracks = listOf(
+                    TrackEntity("track", title = "Song", artistDisplay = "Band"),
+                    TrackEntity("provider-track", title = "Provider Song", artistDisplay = "Provider Band"),
+                ),
+                variants = listOf("variant-a", "variant-b").map { VariantEntity(it, "track", "source") } +
+                    VariantEntity("variant-provider", "provider-track", "provider-source"),
             ),
         )
     }
@@ -56,20 +63,28 @@ internal class UserDataDevice(
         playlists.create("playlist", "Mix", 1)
         playlists.replaceEntries(
             "playlist", 0,
-            listOf(PlaylistEntry("entry-a", VariantId("variant-a")), PlaylistEntry("entry-b", VariantId("variant-b"))),
+            listOf(
+                PlaylistEntry("entry-a", VariantId("variant-a")),
+                PlaylistEntry("entry-p", VariantId("variant-provider")),
+                PlaylistEntry("entry-b", VariantId("variant-b")),
+            ),
             2,
         )
         val history = library.playbackHistoryDao()
         fun event(id: String, kind: SourceKind) =
             PlayEventEntity(id, "session", "entry-$id", "track", "variant-a", "source", kind, "flac", 100, "UTC", 1_000)
         history.save(
-            event("local", SourceKind.LOCAL),
+            event("local", SourceKind.LOCAL).copy(endUtcMs = 900),
             PlaySegmentEntity("segment", "local", 100, "UTC", 700, 0, 700, 1.0, "route", null),
         )
         history.save(
             event("provider", SourceKind.PROVIDER),
             PlaySegmentEntity("provider-segment", "provider", 100, "UTC", 700, 0, 700, 1.0, null, null),
         )
+        // 書き出さない試行: 再生中、壁時計の巻き戻り、未知のタイムゾーン。
+        history.save(event("running", SourceKind.LOCAL), null)
+        history.save(event("rewound", SourceKind.LOCAL).copy(endUtcMs = 50), null)
+        history.save(event("zone", SourceKind.LOCAL).copy(endUtcMs = 900, timeZone = "Mars/Base"), null)
         devices.saveComponent(
             DeviceComponent(ComponentKind.DAC, "component", evidence = listOf(manufacturerEvidence, measuredEvidence)),
         )

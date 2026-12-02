@@ -13,6 +13,7 @@ import com.audipp.domain.model.EvidenceLevel
 import com.audipp.domain.model.Measured
 import com.audipp.domain.model.SourceKind
 import com.audipp.domain.model.ThemeMode
+import java.io.ByteArrayOutputStream
 
 internal val manufacturerEvidence = RegistryEvidence(
     RegistryOrigin.MANUFACTURER,
@@ -75,3 +76,6 @@ internal fun emptyLocal() = LocalUserData(
     variantIds = emptySet(), historyEventIds = emptySet(), historyDeletion = HistoryDeletion.NONE,
     componentIds = emptySet(), profileIds = emptySet(),
 )
+
+internal fun encodeUserData(document: UserDataDocument): String =
+    ByteArrayOutputStream().also { UserDataCodec.encodeTo(document, it) }.toString(Charsets.UTF_8)

@@ -20,7 +20,8 @@ import kotlinx.coroutines.withContext
 
 sealed interface DataTransferState {
     data object Idle : DataTransferState
-    data object Working : DataTransferState
+    /** 反映の途中で止めると保管先ごとに確定済みの分と残りに分かれるため、反映中は取消せない。 */
+    data class Working(val cancellable: Boolean) : DataTransferState
     data object Cancelled : DataTransferState
 
     /** 書き出す内容を事前表示している。書き出しは、この内容をそのまま書く。 */
@@ -67,15 +68,17 @@ class DataTransferController(private val store: UserDataStore) {
 
     suspend fun import() {
         val ready = mutableState.value as? DataTransferState.ImportReady ?: return
-        run(DataTransferState.ImportFailed) { DataTransferState.Imported(store.apply(ready.document)) }
+        run(DataTransferState.ImportFailed, cancellable = false) {
+            DataTransferState.Imported(store.apply(ready.document))
+        }
     }
 
-    fun reset() {
-        mutableState.value = DataTransferState.Idle
-    }
-
-    private suspend fun run(failure: DataTransferState, block: suspend () -> DataTransferState) {
-        mutableState.value = DataTransferState.Working
+    private suspend fun run(
+        failure: DataTransferState,
+        cancellable: Boolean = true,
+        block: suspend () -> DataTransferState,
+    ) {
+        mutableState.value = DataTransferState.Working(cancellable)
         mutableState.value = try {
             block()
         } catch (error: CancellationException) {

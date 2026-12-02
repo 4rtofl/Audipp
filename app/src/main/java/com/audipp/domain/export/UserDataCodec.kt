@@ -5,16 +5,15 @@ import com.audipp.domain.model.SourceKind
 import com.audipp.domain.model.VisualizerPreferences
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.time.ZoneId
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.encodeToStream
 
 enum class ImportRejection { TOO_LARGE, CORRUPT, NOT_USER_DATA, UNSUPPORTED_VERSION, INVALID_CONTENT }
 
@@ -25,7 +24,8 @@ sealed interface UserDataDecoding {
 
 /** 読み込みの入口。型・サイズ・版・内容をここで一度だけ検査し、通ったものだけを後段へ渡す。 */
 object UserDataCodec {
-    const val MAX_BYTES = 32 * 1024 * 1024
+    /** 書き出しと読み込みで同じ上限。読み込みは本文・文字列・型付きの値を同時に持つため、大きすぎない値にする。 */
+    const val MAX_BYTES = 16 * 1024 * 1024
 
     private val json = Json {
         prettyPrint = true
@@ -36,9 +36,11 @@ object UserDataCodec {
         coerceInputValues = false
     }
 
-    fun encode(document: UserDataDocument): String = json.encodeToString(document)
+    /** 全体を文字列にせず、出力へ直接書く。 */
+    @OptIn(ExperimentalSerializationApi::class)
+    fun encodeTo(document: UserDataDocument, output: OutputStream) = json.encodeToStream(document, output)
 
-    /** 上限を超える入力は全体を読まずに拒否する。 */
+    /** 上限を超える入力は、それ以上読まずに拒否する。 */
     fun decode(input: InputStream): UserDataDecoding {
         val bytes = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
@@ -61,26 +63,29 @@ object UserDataCodec {
         } catch (_: CharacterCodingException) {
             return rejected(ImportRejection.CORRUPT)
         }
-        val root = try {
-            json.parseToJsonElement(text)
+        // 木を作らずに、先頭の形式と版だけを読む。未知の項目は読み飛ばす。
+        val header = try {
+            headerJson.decodeFromString<Header>(text)
         } catch (_: IllegalArgumentException) {
             return rejected(ImportRejection.CORRUPT)
         }
-        if (root !is JsonObject) return rejected(ImportRejection.NOT_USER_DATA)
-        if ((root["format"] as? JsonPrimitive)?.contentOrNull != UserDataDocument.FORMAT) {
-            return rejected(ImportRejection.NOT_USER_DATA)
-        }
-        // 版だけを先に見る。新しい版は形が違うため、内容の検査へ進めない。
-        val version = (root["schemaVersion"] as? JsonPrimitive)?.intOrNull ?: return rejected(ImportRejection.CORRUPT)
+        if (header.format != UserDataDocument.FORMAT) return rejected(ImportRejection.NOT_USER_DATA)
+        // 新しい版は形が違うため、版が合わなければ内容の検査へ進めない。
+        val version = header.schemaVersion ?: return rejected(ImportRejection.CORRUPT)
         if (version != UserDataDocument.SCHEMA_VERSION) return rejected(ImportRejection.UNSUPPORTED_VERSION)
         return try {
-            val document = json.decodeFromJsonElement<UserDataDocument>(root)
+            val document = json.decodeFromString<UserDataDocument>(text)
             validate(document)
             UserDataDecoding.Accepted(document)
         } catch (_: IllegalArgumentException) {
             rejected(ImportRejection.INVALID_CONTENT)
         }
     }
+
+    @Serializable
+    private class Header(val format: String? = null, val schemaVersion: Int? = null)
+
+    private val headerJson = Json { ignoreUnknownKeys = true }
 
     private fun rejected(reason: ImportRejection) = UserDataDecoding.Rejected(reason)
 
@@ -105,7 +110,7 @@ object UserDataCodec {
         require(history.events.map { it.id }.toSet().size == history.events.size)
         val segmentIds = history.events.flatMap { event -> event.segments.map { it.id } }
         require(segmentIds.toSet().size == segmentIds.size)
-        for (event in history.events) validate(event)
+        require(history.events.all { it.isImportable() })
 
         val profiles = document.deviceProfiles
         val components = profiles.components.map { it.toDomain() }
@@ -115,21 +120,20 @@ object UserDataCodec {
         val known = components.map { it.id }.toSet()
         require(profileModels.all { profile -> profile.components.all { it.componentId in known } })
     }
-
-    private fun validate(event: ExportedPlayEvent) {
-        require(listOf(event.id, event.sessionId, event.entryId, event.trackId, event.variantId, event.sourceId).all(String::isNotBlank))
-        require(event.sourceKind != SourceKind.PROVIDER)
-        require(runCatching { ZoneId.of(event.timeZone) }.isSuccess)
-        require(event.startUtcMs >= 0)
-        require(event.sourceDurationMs == null || event.sourceDurationMs >= 0)
-        require(event.endUtcMs == null || event.endUtcMs >= event.startUtcMs)
-        require(event.segments.sumOf { it.listenedMs } == event.playedMs)
-        require(event.qualified == qualifiesPlay(event.playedMs, event.sourceDurationMs))
-        for (segment in event.segments) {
-            require(segment.id.isNotBlank() && runCatching { ZoneId.of(segment.timeZone) }.isSuccess)
-            require(segment.startUtcMs >= 0 && segment.listenedMs >= 0 && segment.sourceStartMs >= 0)
-            require(segment.sourceEndMs >= segment.sourceStartMs)
-            require(segment.speed.isFinite() && segment.speed > 0)
-        }
-    }
 }
+
+/** 書き出しと読み込みで同じ規則。満たさない試行は、書き出しから外す。 */
+fun ExportedPlayEvent.isImportable(): Boolean =
+    listOf(id, sessionId, entryId, trackId, variantId, sourceId).all(String::isNotBlank) &&
+        sourceKind != SourceKind.PROVIDER &&
+        isZone(timeZone) &&
+        startUtcMs >= 0 && (sourceDurationMs == null || sourceDurationMs >= 0) && endUtcMs >= startUtcMs &&
+        segments.sumOf { it.listenedMs } == playedMs &&
+        qualified == qualifiesPlay(playedMs, sourceDurationMs) &&
+        segments.all {
+            it.id.isNotBlank() && isZone(it.timeZone) &&
+                it.startUtcMs >= 0 && it.listenedMs >= 0 && it.sourceStartMs >= 0 &&
+                it.sourceEndMs >= it.sourceStartMs && it.speed.isFinite() && it.speed > 0
+        }
+
+private fun isZone(id: String) = runCatching { ZoneId.of(id) }.isSuccess

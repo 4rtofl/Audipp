@@ -231,10 +231,10 @@
     <string name="data_transfer_export_review">Review what will be exported</string>
     <string name="data_transfer_export_contents">Contents: settings, %1$d playlists, %2$d history events, %3$d device profiles.</string>
     <string name="data_transfer_export_sensitive">Playback history shows what you listened to and when. The file is not encrypted, so be careful where you save it and who you give it to. Credentials such as passwords and tokens, music files, folder references, artwork, consent records, and sharing scope are not included.</string>
-    <string name="data_transfer_export_excluded">Left out: %1$d history events from external services, %2$d impulse response file references.</string>
+    <string name="data_transfer_export_excluded">Left out: %1$d tracks and history events from external services, %2$d history events still playing or in a form that cannot be imported, %3$d impulse response file references.</string>
     <string name="data_transfer_export_write">Choose a location and export</string>
     <string name="data_transfer_exported">Exported.</string>
-    <string name="data_transfer_export_too_large">The data is too large to export (limit 32 MiB), so nothing was exported.</string>
+    <string name="data_transfer_export_too_large">The data is too large to export (limit 16 MiB), so nothing was exported.</string>
     <string name="data_transfer_export_failed">Could not export. The partly written file was deleted.</string>
     <string name="data_transfer_import_choose">Import from a file</string>
     <string name="data_transfer_import_contents">To be applied: %1$d playlists (%2$d tracks), %3$d history events, %4$d device profiles. Settings will be overwritten.</string>
@@ -243,7 +243,7 @@
     <string name="data_transfer_imported">Imported.</string>
     <string name="data_transfer_import_failed">Import failed. What was already applied stays. Import the same file again to apply only the rest.</string>
     <string name="data_transfer_read_failed">Could not read the file. Nothing was applied.</string>
-    <string name="data_transfer_rejected_too_large">The file is too large (limit 32 MiB). Nothing was applied.</string>
+    <string name="data_transfer_rejected_too_large">The file is too large (limit 16 MiB). Nothing was applied.</string>
     <string name="data_transfer_rejected_version">This file version is not supported. Nothing was applied.</string>
     <string name="data_transfer_rejected_other_file">This is not a file exported by Audipp. Nothing was applied.</string>
     <string name="data_transfer_rejected_damaged">The file is damaged or its contents are not valid. Nothing was applied.</string>

@@ -3,6 +3,7 @@ package com.audipp.ui.settings
 import com.audipp.data.export.UserDataDevices
 import com.audipp.domain.export.ImportRejection
 import com.audipp.domain.export.UserDataCodec
+import com.audipp.domain.export.encodeUserData
 import com.audipp.domain.model.ThemeMode
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -51,13 +52,13 @@ class DataTransferControllerTest {
         controller.prepareExport()
         val ready = controller.state.value as DataTransferState.ExportReady
         assertEquals(1, ready.bundle.document.playlists.size)
-        assertEquals(1, ready.bundle.excludedProviderEvents)
+        assertEquals(2, ready.bundle.excludedProviderItems)
 
         val output = ByteArrayOutputStream()
         controller.export({ output }, { error("Nothing to delete") })
         assertEquals(DataTransferState.Exported, controller.state.value)
         val text = output.toString(Charsets.UTF_8)
-        assertEquals(UserDataCodec.encode(ready.bundle.document), text)
+        assertEquals(encodeUserData(ready.bundle.document), text)
 
         val target = devices.newDevice().apply { seedLibrary() }
         val importer = DataTransferController(target.store())
@@ -74,7 +75,7 @@ class DataTransferControllerTest {
     fun everyRejectedFileLeavesTheDeviceExactlyAsItWas() = runBlocking {
         val target = devices.newDevice().apply { seedUserData() }
         val before = target.store().collect().document
-        val valid = UserDataCodec.encode(before)
+        val valid = encodeUserData(before)
         val cases = mapOf(
             ImportRejection.CORRUPT to valid.dropLast(30).toByteArray(),
             ImportRejection.NOT_USER_DATA to """{"hello":"world"}""".toByteArray(),

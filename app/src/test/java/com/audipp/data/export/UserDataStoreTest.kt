@@ -16,6 +16,7 @@ import com.audipp.domain.export.LocalUserData
 import com.audipp.domain.export.UserDataCodec
 import com.audipp.domain.export.UserDataDecoding
 import com.audipp.domain.export.UserDataDocument
+import com.audipp.domain.export.encodeUserData
 import com.audipp.domain.export.planImport
 import com.audipp.domain.model.ThemeMode
 import java.io.File
@@ -59,7 +60,7 @@ class UserDataStoreTest {
     private fun newDevice() = devices.newDevice()
 
     private fun roundTrip(document: UserDataDocument): UserDataDocument =
-        (UserDataCodec.decode(UserDataCodec.encode(document).toByteArray()) as UserDataDecoding.Accepted).document
+        (UserDataCodec.decode(encodeUserData(document).toByteArray()) as UserDataDecoding.Accepted).document
 
     @Test
     fun theExportShowsWhatItContainsAndLeavesOutProviderHistoryAndLocalReferences() = runBlocking {
@@ -71,15 +72,20 @@ class UserDataStoreTest {
         assertEquals(listOf("Mix"), document.playlists.map { it.name })
         assertEquals(listOf("Song"), document.playlists.single().entries.map { it.title }.distinct())
         assertEquals(listOf("local"), document.history.events.map { it.id })
+        assertEquals(listOf("entry-a", "entry-b"), document.playlists.single().entries.map { it.entryId })
         assertEquals("Band", document.history.events.single().artist)
         assertEquals(listOf("segment"), document.history.events.single().segments.map { it.id })
-        assertEquals(1, bundle.excludedProviderEvents)
+        assertEquals(2, bundle.excludedProviderItems)
+        assertEquals(3, bundle.excludedHistoryEvents)
         assertEquals(1, bundle.excludedImpulseResponses)
         assertEquals(77, document.exportedAtUtcMs)
         assertEquals(1, document.deviceProfiles.profiles.size)
-        val text = UserDataCodec.encode(document)
+        val text = encodeUserData(document)
         assertFalse(text.contains("content://"))
         assertFalse(text.contains("provider-segment"))
+        assertFalse(text.contains("Provider Song"))
+        // 再生中・壁時計の巻き戻り・未知のタイムゾーンがあっても、書き出したファイルは丸ごと拒否されない。
+        assertEquals(UserDataDecoding.Accepted(document), UserDataCodec.decode(text.toByteArray()))
     }
 
     @Test

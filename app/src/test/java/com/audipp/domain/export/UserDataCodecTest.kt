@@ -10,7 +10,7 @@ import org.junit.Test
 class UserDataCodecTest {
     private fun decode(text: String) = UserDataCodec.decode(text.toByteArray())
 
-    private fun decode(document: UserDataDocument) = decode(UserDataCodec.encode(document))
+    private fun decode(document: UserDataDocument) = decode(encodeUserData(document))
 
     private fun assertRejected(reason: ImportRejection, result: UserDataDecoding) =
         assertEquals(UserDataDecoding.Rejected(reason), result)
@@ -23,7 +23,7 @@ class UserDataCodecTest {
 
     @Test
     fun theOutputIsReadableTextWithItsSchemaVersionAndNoLocalReferences() {
-        val text = UserDataCodec.encode(sampleDocument())
+        val text = encodeUserData(sampleDocument())
         assertTrue(text.lines().size > 50)
         assertTrue(text.contains("\"format\": \"audipp-user-data\""))
         assertTrue(text.contains("\"schemaVersion\": 1"))
@@ -46,11 +46,11 @@ class UserDataCodecTest {
     fun otherFilesAndBrokenBytesAreRejected() {
         assertRejected(ImportRejection.NOT_USER_DATA, decode("""{"schemaVersion":1}"""))
         assertRejected(ImportRejection.NOT_USER_DATA, decode("""{"format":"other","schemaVersion":1}"""))
-        assertRejected(ImportRejection.NOT_USER_DATA, decode("[1,2,3]"))
+        assertRejected(ImportRejection.CORRUPT, decode("[1,2,3]"))
         assertRejected(ImportRejection.CORRUPT, decode(""))
         assertRejected(ImportRejection.CORRUPT, decode("""{"format":"audipp-user-data","schem"""))
         assertRejected(ImportRejection.CORRUPT, UserDataCodec.decode(byteArrayOf(0x7b, 0xc3.toByte(), 0x28, 0x7d)))
-        val truncated = UserDataCodec.encode(sampleDocument()).dropLast(40)
+        val truncated = encodeUserData(sampleDocument()).dropLast(40)
         assertRejected(ImportRejection.CORRUPT, decode(truncated))
     }
 
@@ -71,8 +71,23 @@ class UserDataCodecTest {
     }
 
     @Test
+    fun aHugeArrayOfTinyElementsIsRejectedWithoutBuildingATree() {
+        // 16,000,000 要素。上限で拒否し、本文を読み込まない。
+        val over = "[" + "0,".repeat(16_000_000) + "0]"
+        assertRejected(ImportRejection.TOO_LARGE, UserDataCodec.decode(over.byteArray()))
+        assertRejected(ImportRejection.TOO_LARGE, UserDataCodec.decode(java.io.ByteArrayInputStream(over.byteArray())))
+        // 上限内でも、木を作らずに形の違いで拒否する。
+        val inside = "[" + "0,".repeat(4_000_000) + "0]"
+        assertRejected(ImportRejection.CORRUPT, UserDataCodec.decode(inside.byteArray()))
+        val body = """{"format":"audipp-user-data","schemaVersion":1,"settings":[""" + "0,".repeat(4_000_000) + "0]}"
+        assertRejected(ImportRejection.INVALID_CONTENT, UserDataCodec.decode(body.byteArray()))
+    }
+
+    private fun String.byteArray() = toByteArray()
+
+    @Test
     fun wrongTypesAndUnknownKeysAreInvalidContent() {
-        val text = UserDataCodec.encode(sampleDocument())
+        val text = encodeUserData(sampleDocument())
         assertRejected(ImportRejection.INVALID_CONTENT, decode(text.replace("\"revision\": 3", "\"revision\": \"three\"")))
         assertRejected(ImportRejection.INVALID_CONTENT, decode(text.replace("\"theme\": \"DARK\"", "\"theme\": \"RED\"")))
         assertRejected(ImportRejection.INVALID_CONTENT, decode(text.replace("\"playlists\"", "\"extra\": 1, \"playlists\"")))

@@ -3,6 +3,7 @@ package com.audipp.data.export
 import com.audipp.domain.export.UserDataCodec
 import com.audipp.domain.export.UserDataDecoding
 import com.audipp.domain.export.ExportedPlaylist
+import com.audipp.domain.export.encodeUserData
 import com.audipp.domain.export.sampleDocument
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -67,7 +68,7 @@ class UserDataFileTest {
         resume.countDown()
         assertThrows(CancellationException::class.java) { runBlocking { job.await() } }
         assertEquals(1, discarded.get())
-        assertTrue(written.size() < UserDataCodec.encode(bigDocument).length)
+        assertTrue(written.size() < encodeUserData(bigDocument).length)
     }
 
     @Test
@@ -75,11 +76,12 @@ class UserDataFileTest {
         val oversized = sampleDocument().let {
             it.copy(playlists = listOf(ExportedPlaylist("p", "x".repeat(UserDataCodec.MAX_BYTES + 1), 1, 1, 0, emptyList())))
         }
-        var opened = false
+        val output = ByteArrayOutputStream()
         var discarded = false
-        val outcome = writeUserData(oversized, { opened = true; ByteArrayOutputStream() }, { discarded = true })
+        val outcome = writeUserData(oversized, { output }, { discarded = true })
         assertEquals(ExportOutcome.TOO_LARGE, outcome)
-        assertFalse(opened)
         assertTrue(discarded)
+        // 上限を超えた分は書かない。
+        assertTrue(output.size() <= UserDataCodec.MAX_BYTES)
     }
 }
