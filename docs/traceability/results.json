@@ -4676,5 +4676,24 @@
       "Gradle の BUILD SUCCESSFUL、testDebugUnitTest の JUnit XML、lint-results-debug.html。"
     ],
     "limitations": "Linux ホスト上での検証。Robolectric は作業ツリー内の一時設定でキャッシュ済み Android テスト用 JAR を参照した。"
+  },
+  {
+    "case_id": "E09-03-review-fixes-gradle-2026-12-02",
+    "requirement_ids": [
+      "FR-USE-06"
+    ],
+    "test_ids": [
+      "TEST-REC-01"
+    ],
+    "commit": "8df1b7e3c5f7b8f2b7478f5e4a8def2604f50b22",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "ジャンル表記差と履歴不足判定の回帰試験を含む推薦の単体試験 6 件が成功した。指定の assembleDebug、testDebugUnitTest、lintDebug が成功し、全単体試験は 631 件、失敗 0 件、スキップ 1 件。",
+    "evidence": [
+      "Gradle の BUILD SUCCESSFUL、testDebugUnitTest の JUnit XML、lint-results-debug.html。"
+    ],
+    "limitations": "Linux ホスト上の検証。Robolectric は作業ツリー内の一時設定からキャッシュ済み Android テスト用 JAR を参照した。実機、計装、実 Provider 接続、大量履歴での性能計測は未実施。"
   }
 ]
