@@ -57,6 +57,8 @@ pushの物理スキーマ、入力、復旧手順とTEST-SYNC-01の実施範囲�
 
 `GET /v1/sync`はuser_idとsnapshot上限revisionに束縛した不透明cursorを返す。各ページは最大100イベントとし、ページはローカルの一時領域へ蓄積し、最後のページまで検査してから、受信変更とcursorを同一トランザクションで正本へ反映する。完全同期中も未送信outboxを別保持し、受信snapshotで上書きせず再検査する。途中失敗は正本と確定cursorを変えない。並行更新は次の同期へ回す。cursor失効時はtombstone/削除世代を含む完全同期を先に行い、未送信データは保持したまま再検査する。並べ替え競合は両コピーを提示して選択させる。
 
+pullのページ形式、cursor失効と完全同期の手順、TEST-SYNC-01の対象範囲は[同期pull v1](../contracts/sync-pull-v1.md)に記録する。
+
 業務データのSQL型・索引・FK・migrationはこのキー・原子性・所有権規則を変えず実装時に記述する。秘密をpayloadに含めない。私用の削除期限とバックアップ保持は09の⑤の初期値を採用し、復旧試験で検査する。
 
 端末側の初期Room schemaはv1とする。Source/Variantは失効・消失を状態として残し、参照中の行を連鎖削除しない。queue_itemsには(queue_id,entry_id)の一意性を持たせ、checkpointは同じqueue_idのentry_idだけを参照する。現在項目の削除は停止要求と同じCoordinator順序で処理し、DBトランザクションでcheckpointをNULLへ更新する。playlist_itemsの削除は再生キューへ連鎖させない。履歴のキュー参照は再生時点の値として保持し、キュー削除で履歴を消さない。

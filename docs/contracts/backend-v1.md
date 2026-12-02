@@ -22,8 +22,9 @@ JDK 17、Kotlin 2.3.10、Ktor 3.4.3（Netty）、pgJDBC 42.7.14、Auth0 java-jwt
 | `POST /v1/auth/session` | Bearer + JSON `{"device_id":"正規形の小文字UUID"}` | `{"user":上記ユーザー,"device":端末}`。端末は`device_id/revision/created_at` |
 | `GET /v1/me/devices/{device_id}` | Bearer + 正規形UUID | 本人が登録済みの端末だけ |
 | `POST /v1/sync/batches` | Bearer + 本人の登録端末 + イベント配列 | [同期push v1](sync-push-v1.md) |
+| `GET /v1/sync` | Bearer + 任意の `cursor` query | [同期pull v1](sync-pull-v1.md) |
 
-`session`はKeycloakトークンを内部ユーザー・端末に結び付ける。パスワード受付、token発行・refresh、ID連携を行わない。`GET /v1/me`も初回の本人解決時に業務ユーザーを作る。全経路で署名検証済みissuer/subjectだけを使う。token中のemailやuser_idは無視する。queryは未対応で400、POSTの未知JSONキー（user_id/revisionを含む）・欠落・不正UUIDは400。JSON本文上限は1 KiB、超過は413。成功/拒否とも`Cache-Control: no-store`を付ける。
+`session`はKeycloakトークンを内部ユーザー・端末に結び付ける。パスワード受付、token発行・refresh、ID連携を行わない。`GET /v1/me`も初回の本人解決時に業務ユーザーを作る。全経路で署名検証済みissuer/subjectだけを使う。token中のemailやuser_idは無視する。pullの `cursor` 以外のqueryは400、session POSTの未知JSONキー（user_id/revisionを含む）・欠落・不正UUIDは400。sessionのJSON本文上限は1 KiB、超過は413。成功/拒否とも`Cache-Control: no-store`を付ける。
 
 署名は設定したKeycloak realmのHTTPS JWKSでRS256を検証し、issuer完全一致、API用audience、`exp`必須/有効期限、`nbf`、payloadの`typ=Bearer`、非空・制御文字なしで最大255 UTF-16単位のsubjectを検査する。ID token、HMAC、別RSA鍵、未知kid、別issuer/audience、期限切れ、欠落subjectは401。JWKSのURLは設定issuerから固定しtokenのURLを使わない。鍵取得はIO dispatcher上で行い、connect/read timeout 1/2秒、最大10鍵を1時間cache、取得を毎分10回に制限する。鍵取得の通信障害・制限超過は503。ライブラリ内部のJWKS保持もあるため、cacheのTTLを鍵撤回の検知期限とはしない。JWTの即時失効/session logoutの連動は後続認証Issueで検証する。
 
