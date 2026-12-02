@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
                     onTogglePlayback = navigation::togglePlayback,
                     onConfirmOutput = navigation::confirmOutput,
                     onSeek = navigation::seek,
+                    onSkipTrack = navigation::skipTrack,
                     loadArtwork = { variantId, edgePx ->
                         (application as AudippApplication).artworkProvider.load(variantId.value, edgePx)
                     },

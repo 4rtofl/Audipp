@@ -98,15 +98,8 @@ internal class LocalPlayback(
                 if (context.transitionId != transitionId) throw CancellationException("Superseded playback")
                 if (context.routeRevision != attempt.routeRevision) return@repeat
                 rejection?.let { return fail(it.toPlaybackError()) }
-                result as SourceResolution.Resolved.Playback
-                val descriptor = result.descriptor as? SourceDescriptor.LocalDocument
-                    ?: return fail(ResolutionFailure.INVALID_DESCRIPTOR.toPlaybackError())
                 // The grant may have been revoked after resolution; the engine also opens under OS checks.
-                selectedVariant = variant
-                publish(snapshot.value.copy(phase = PlaybackPhase.BUFFERING,
-                    effectiveSource = result.plan.source, executionPlan = result.plan))
-                engine.prepare(entryId, attempt.transitionId, descriptor, startPositionMs)
-                return null
+                return prepareResolved(entryId, result as SourceResolution.Resolved, startPositionMs)
             }
             return fail(playbackError(ErrorDomain.AUDIO_ROUTE, "ROUTE_CHANGED_DURING_RESOLUTION",
                 true, UserAction.RETRY))
@@ -116,13 +109,35 @@ internal class LocalPlayback(
         } catch (failure: Exception) {
             currentCoroutineContext().ensureActive()
             if (context.transitionId != transitionId) throw CancellationException("Superseded playback")
-            return fail(when (failure) {
-                is SecurityException -> ResolutionFailure.PERMISSION_REQUIRED.toPlaybackError()
-                is IOException -> ResolutionFailure.SOURCE_IO.toPlaybackError()
-                else -> playbackError(ErrorDomain.PLAYBACK_ENGINE, "LOCAL_ENGINE_FAILURE", true,
-                    UserAction.RETRY)
-            })
+            return fail(failure.toLocalPlaybackError())
         }
+    }
+
+    fun startResolvedQueueEntry(entryId: QueueEntryId, queue: PlaybackQueueRef, source: SourceResolution.Resolved) {
+        if (resolver.contextFailure(source.request.context) != null) return
+        stop()
+        this.queue = queue
+        try {
+            prepareResolved(entryId, source, startPositionMs = null)
+        } catch (failure: Exception) {
+            fail(failure.toLocalPlaybackError(), entryId)
+        }
+    }
+
+    private fun prepareResolved(
+        entryId: QueueEntryId,
+        source: SourceResolution.Resolved,
+        startPositionMs: Long?,
+    ): PlaybackError? {
+        val document = source.descriptor as? SourceDescriptor.LocalDocument
+            ?: return fail(ResolutionFailure.INVALID_DESCRIPTOR.toPlaybackError(), entryId)
+        // A checked local document can be opened under the new attempt's tag. The OS checks its grant again.
+        val plan = source.plan.copy(transitionId = context.transitionId)
+        selectedVariant = source.request.variant
+        publish(PlaybackSnapshot(0, PlaybackPhase.BUFFERING, currentEntryId = entryId,
+            effectiveSource = plan.source, executionPlan = plan))
+        engine.prepare(entryId, context.transitionId, document, startPositionMs)
+        return null
     }
 
     fun stop() {
@@ -292,6 +307,12 @@ internal class LocalPlayback(
             mutableSnapshot.value = value.copy(revision = previous.revision + 1)
         }
     }
+}
+
+private fun Exception.toLocalPlaybackError() = when (this) {
+    is SecurityException -> ResolutionFailure.PERMISSION_REQUIRED.toPlaybackError()
+    is IOException -> ResolutionFailure.SOURCE_IO.toPlaybackError()
+    else -> playbackError(ErrorDomain.PLAYBACK_ENGINE, "LOCAL_ENGINE_FAILURE", true, UserAction.RETRY)
 }
 
 internal fun playbackError(domain: ErrorDomain, code: String, retryable: Boolean,

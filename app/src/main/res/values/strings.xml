@@ -112,7 +112,10 @@
     <string name="now_playing_empty">再生中の曲はありません。</string>
     <string name="now_playing_previous">前の曲</string>
     <string name="now_playing_next">次の曲</string>
-    <string name="now_playing_skip_unavailable">前後の曲へ移る操作は、再生キューが使えるようになるまで無効です。</string>
+    <string name="now_playing_skip_unavailable">再生中のキューがありません。</string>
+    <string name="now_playing_skip_not_ready">曲を移動できる状態になるまでお待ちください。</string>
+    <string name="now_playing_skip_resume_required">再生を再開すると、前の曲・次の曲を操作できます。</string>
+    <string name="now_playing_next_queue_end">キューの最後の曲です。</string>
     <string name="now_playing_detail">詳細</string>
     <string name="now_playing_detail_unavailable">曲の詳細画面はまだありません。</string>
     <string name="now_playing_output">出力先</string>

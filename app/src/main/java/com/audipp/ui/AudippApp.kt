@@ -130,6 +130,7 @@ internal fun AudippApp(
     onTogglePlayback: (PlaybackControl) -> Unit,
     onConfirmOutput: (OutputConfirmationRequest) -> Unit,
     onSeek: (Long) -> Unit,
+    onSkipTrack: (previous: Boolean) -> Unit,
     loadArtwork: suspend (VariantId, Int) -> Artwork,
     openNowPlaying: Boolean,
     onOpenNowPlayingHandled: () -> Unit,
@@ -192,7 +193,7 @@ internal fun AudippApp(
                     playback, loadArtwork,
                     onBack = { nowPlaying = null },
                     onQueue = { nowPlaying = NowPlayingLayer.QUEUE },
-                    onTogglePlayback, onSeek, onConfirmOutput, onRetryPlayback,
+                    onTogglePlayback, onSeek, onSkipTrack, onConfirmOutput, onRetryPlayback,
                 )
                 return@BoxWithConstraints
             }

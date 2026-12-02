@@ -196,6 +196,8 @@ internal class NavigationViewModel(
 
     fun seek(positionMs: Long) = playbackConnection.seek(positionMs)
 
+    fun skipTrack(previous: Boolean) = playbackConnection.skipTrack(previous)
+
     fun confirmOutput(request: OutputConfirmationRequest) = playbackConnection.confirmOutput(request)
 
     fun openPicker(): Boolean {

@@ -60,6 +60,8 @@ internal sealed interface NavigationPlaybackState {
         val observedOutput: ObservedOutput = ObservedOutput.Unobserved,
         val entryId: QueueEntryId? = null,
         override val queueId: String? = null,
+        val canSkipPrevious: Boolean = false,
+        val canSkipNext: Boolean = false,
     ) : NavigationPlaybackState {
         val seek: SeekState
             get() = when {
@@ -236,6 +238,15 @@ internal class NavigationPlayback(private val context: Context) {
         if (current.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) current.seekTo(positionMs)
     }
 
+    fun skipTrack(previous: Boolean) {
+        val current = controller?.takeIf { it.isConnected } ?: return
+        if (previous) {
+            if (current.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)) current.seekToPrevious()
+        } else if (current.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)) {
+            current.seekToNext()
+        }
+    }
+
     fun confirmOutput(requested: OutputConfirmationRequest) {
         val current = controller?.takeIf { it.isConnected } ?: return
         if (PlaybackConnection.outputConfirmation(current.sessionExtras) != requested) return
@@ -281,6 +292,8 @@ internal class NavigationPlayback(private val context: Context) {
             observedOutput = PlaybackConnection.observedOutputTypes(sessionExtras).toObservedOutput(),
             entryId = snapshot.currentEntryId,
             queueId = queueId,
+            canSkipPrevious = isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS),
+            canSkipNext = isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT),
         )
     }
 

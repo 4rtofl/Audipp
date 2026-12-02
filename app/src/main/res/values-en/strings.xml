@@ -114,7 +114,10 @@
     <string name="now_playing_empty">Nothing is playing.</string>
     <string name="now_playing_previous">Previous</string>
     <string name="now_playing_next">Next</string>
-    <string name="now_playing_skip_unavailable">Previous and next are disabled until the playback queue is available.</string>
+    <string name="now_playing_skip_unavailable">No active playback queue.</string>
+    <string name="now_playing_skip_not_ready">Wait until track navigation is available.</string>
+    <string name="now_playing_skip_resume_required">Resume playback to use Previous and Next.</string>
+    <string name="now_playing_next_queue_end">This is the last track in the queue.</string>
     <string name="now_playing_detail">Details</string>
     <string name="now_playing_detail_unavailable">There is no track details screen yet.</string>
     <string name="now_playing_output">Output</string>
