@@ -54,6 +54,12 @@ class DeviceProfileStore internal constructor(
         })
     }
 
+    /** 追加の反映用。どれかが失敗したら全体を戻す。 */
+    suspend fun saveAll(components: List<DeviceComponent>, profiles: List<DeviceProfile>) = database.withTransaction {
+        components.forEach { saveComponent(it) }
+        profiles.forEach { saveProfile(it) }
+    }
+
     suspend fun components(): List<DeviceComponent> = database.withTransaction {
         dao.components().map(ComponentRecord::toModel)
     }

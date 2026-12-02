@@ -147,6 +147,8 @@ Issue #19の完成版ナビゲーション比較、36画面の入口・状態・
 
 Issue #87 の設定画面の区分、ヘルプとデータの扱いの記述根拠、依存ライセンス一覧の更新手順は [設定・ヘルプ・データの扱い・ライセンス v1](contracts/settings-help-v1.md) を参照してください。
 
+Issue #116 の本人データの書き出し・版検査つきの読み込み・途中失敗からの復旧、含めないもの、削除世代と未確認の範囲は [本人データの書き出しと読み込み v1](contracts/user-data-export-v1.md) を参照してください。
+
 ## ADBでインストールする
 
 Issue #30のMediaLibraryService、MediaController接続、content URIの権限・取消と共通エラー、検証範囲は [標準ローカル再生 v1](contracts/local-playback-v1.md) を参照してください。実機の音声・画面OFF操作の成功はホストのService試験から推定しません。

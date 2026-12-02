@@ -226,4 +226,28 @@
     <string name="settings_license_entry" translatable="false">%1$s\n%2$s</string>
     <string name="settings_licenses_empty">表示できる依存ライブラリのライセンス情報がありません。「戻る」で設定に戻れます。</string>
     <string name="settings_licenses_failed">依存ライブラリのライセンス一覧を読み込めませんでした。「再試行」で読み込み直せます。</string>
+    <string name="data_transfer">データの書き出しと読み込み</string>
+    <string name="data_transfer_intro">設定・プレイリスト・再生履歴・機器プロファイルを、人が読める JSON ファイルに書き出して、あとで読み込めます。書き出す内容は、保存する前に確認できます。読み込みは追加だけです。端末内のデータは消さず、同じ ID のものは端末内を正とします。</string>
+    <string name="data_transfer_export_review">書き出す内容を確認</string>
+    <string name="data_transfer_export_contents">書き出す内容: 設定、プレイリスト %1$d 件、再生履歴 %2$d 件、機器プロファイル %3$d 件。</string>
+    <string name="data_transfer_export_sensitive">再生履歴には、いつ何を聴いたかが含まれます。ファイルは暗号化されないため、保存先と渡す相手に注意してください。パスワード・トークンなどの資格情報、音楽ファイル、フォルダーの参照、ジャケット画像、同意の記録、公開範囲は含めません。</string>
+    <string name="data_transfer_export_excluded">含めなかったもの: 外部サービスの再生履歴 %1$d 件、IR ファイルの参照 %2$d 件。</string>
+    <string name="data_transfer_export_write">保存先を選んで書き出す</string>
+    <string name="data_transfer_exported">書き出しました。</string>
+    <string name="data_transfer_export_too_large">書き出すデータが大きすぎるため、書き出しませんでした（上限 32 MiB）。</string>
+    <string name="data_transfer_export_failed">書き出せませんでした。途中までのファイルは削除しました。</string>
+    <string name="data_transfer_import_choose">ファイルから読み込む</string>
+    <string name="data_transfer_import_contents">反映する内容: プレイリスト %1$d 件（曲 %2$d 件）、再生履歴 %3$d 件、機器プロファイル %4$d 件。設定は上書きします。</string>
+    <string name="data_transfer_import_skipped">反映しない内容: 端末内に同じものがある・重複 %1$d 件、この端末で曲が見つからない %2$d 件、削除済みの履歴 %3$d 件、再確認が必要な機器の記録 %4$d 件。</string>
+    <string name="data_transfer_import_apply">この内容を反映する</string>
+    <string name="data_transfer_imported">読み込みました。</string>
+    <string name="data_transfer_import_failed">読み込みに失敗しました。反映済みの分は残ります。同じファイルをもう一度読み込むと、残りだけが反映されます。</string>
+    <string name="data_transfer_read_failed">ファイルを読めませんでした。何も反映していません。</string>
+    <string name="data_transfer_rejected_too_large">ファイルが大きすぎます（上限 32 MiB）。何も反映していません。</string>
+    <string name="data_transfer_rejected_version">このファイルの版には対応していません。何も反映していません。</string>
+    <string name="data_transfer_rejected_other_file">Audipp が書き出したファイルではありません。何も反映していません。</string>
+    <string name="data_transfer_rejected_damaged">ファイルが壊れているか、内容が正しくありません。何も反映していません。</string>
+    <string name="data_transfer_working">処理しています。</string>
+    <string name="data_transfer_cancel">キャンセル</string>
+    <string name="data_transfer_cancelled">キャンセルしました。</string>
 </resources>
