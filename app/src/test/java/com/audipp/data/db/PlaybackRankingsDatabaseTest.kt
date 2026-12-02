@@ -1,12 +1,16 @@
 package com.audipp.data.db
 
 import androidx.room.Room
+import com.audipp.domain.model.ProviderPolicySnapshot
 import com.audipp.domain.model.SourceKind
 import com.audipp.domain.usecase.PlaybackRankings
 import com.audipp.domain.usecase.RankingDimension
 import com.audipp.domain.usecase.RankingMetric
 import com.audipp.domain.usecase.RankingPeriod
 import com.audipp.domain.usecase.RankingRow
+import com.audipp.domain.usecase.RecommendationCandidate
+import com.audipp.domain.usecase.RecommendationFactor
+import com.audipp.domain.usecase.recommendTracks
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
@@ -104,8 +108,22 @@ class PlaybackRankingsDatabaseTest {
             }
             assertEquals(listOf(RankingRow("total", 1, 1, 3_100)), rankings.allTime(RankingDimension.PERSONAL_TOTAL))
 
+            val candidate = RecommendationCandidate(
+                requireNotNull(database.libraryQueryDao().item(known.variantId)),
+                SourceEntity("source", SourceKind.LOCAL, updatedAt = 0).toDomain(),
+                artistIds = listOf("a", "b"),
+            )
+            suspend fun recommendations() =
+                recommendTracks(dao.rankingEvents(), listOf(candidate), 23, ProviderPolicySnapshot(), 0)
+            assertEquals(
+                1.0,
+                recommendations().tracks.single().reasons.single { it.factor == RecommendationFactor.GENRE }.normalized,
+                0.0,
+            )
+
             database.openHelper.writableDatabase.execSQL("DELETE FROM play_events WHERE play_event_id = 'known'")
             assertTrue(dao.segments(known.id).isEmpty())
+            assertTrue(recommendations().insufficientHistory)
             assertEquals(listOf(RankingRow("removed", 1, 0, 1_000)), rankings.allTime(RankingDimension.TRACK))
             assertEquals(listOf(RankingRow("total", 1, 0, 1_000)), rankings.allTime(RankingDimension.PERSONAL_TOTAL))
         }

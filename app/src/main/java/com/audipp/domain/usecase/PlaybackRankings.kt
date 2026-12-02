@@ -74,7 +74,7 @@ internal suspend fun rankPlayback(
             RankingDimension.TRACK -> listOf(event.trackId)
             RankingDimension.ALBUM -> listOf(event.albumId)
             RankingDimension.ARTIST ->
-                if (event.artistIds.isEmpty()) listOf(event.artistDisplay) else event.artistIds.distinct()
+                rankingArtistKeys(event.artistIds, event.artistDisplay)
             RankingDimension.GENRE -> listOf(event.genre?.takeUnless(String::isBlank))
             RankingDimension.PERSONAL_TOTAL -> listOf("total")
             RankingDimension.CODEC -> listOf(event.codec?.takeUnless(String::isBlank))
@@ -109,7 +109,7 @@ internal suspend fun rankPlayback(
         }
         if (event.qualified) {
             val start = if (dates != null || byTime) {
-                historyZone(event.timeZone)?.let { Instant.ofEpochMilli(event.startUtcMs).atZone(it) }
+                event.localStart()
             } else {
                 null
             }
@@ -138,6 +138,12 @@ internal suspend fun rankPlayback(
             RankingRow(key, rank, row.playCount, row.listenedMs)
         }
 }
+
+internal fun rankingArtistKeys(artistIds: List<String>, artistDisplay: String?): List<String?> =
+    if (artistIds.isEmpty()) listOf(artistDisplay) else artistIds.distinct()
+
+internal fun RankingEvent.localStart(): ZonedDateTime? =
+    historyZone(timeZone)?.let { Instant.ofEpochMilli(startUtcMs).atZone(it) }
 
 private fun historyZone(id: String): ZoneId? = try {
     ZoneId.of(id)
