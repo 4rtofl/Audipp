@@ -52,7 +52,7 @@ payloadの項目は表の形に限る。元音源、URI、Cookie、tokenなど�
 | 401 | `unauthorized`。認証を回復する |
 | 403 | `forbidden`。端末登録、アカウント、同意、用途を確認する |
 | 409 | `event_id_conflict`、`revision_conflict`、`history_epoch_conflict`、`history_deleted`。現行状態を確認するまで新規適用なし |
-| 410 | pullのcursor失効。完全同期とともに #80 の受入条件で扱う。pushはcursorを受け付けず400を返す |
+| 410 | [同期pull v1](sync-pull-v1.md) のcursor失効。pushはcursorを受け付けず400を返す |
 | 413 | `payload_too_large`。100件または1 MiBを超過。正しいイベントを分けて送る |
 | 429 | `try_later`。同一プロセスのpush受付8枠が使用中。 `Retry-After: 1` |
 | 503 | `temporarily_unavailable`。DB・鍵取得の一時障害。 `Retry-After: 1` |
@@ -71,7 +71,7 @@ payloadの項目は表の形に限る。元音源、URI、Cookie、tokenなど�
 
 全削除の要求が現在より古い世代を指定した場合、現状のDB writerは履歴を削除せず現在の世代を返す。古い世代を指定した全削除の意図と公開APIでの扱いは #131 で決める。
 
-#80 は `sync_events`、`history_epochs`、`history_tombstones` から、世代や削除を含めて本人のsnapshotを作る。履歴の受付情報だけの行は復元対象から外す。#115 は旧履歴の世代や固定履歴IDを書き換えず、完全同期後に未送信データを再検査する。両方を書き換えたデータや、サーバー未観測の履歴を新規作成と区別するには、端末側の生成・取込の規則が必要。#131 は本人再認証、削除の公開API、派生値、端末側取消、DB・バックアップの失効と復旧を接続する。pushのDB writerは呼び出し元で再認証済みの本人IDを確定する契約とする。
+[同期pull v1](sync-pull-v1.md) は `sync_events`、`history_epochs`、`history_tombstones` から、世代や削除を含めて本人のsnapshotを作る。履歴の受付情報だけの行は復元対象から外す。#115 は旧履歴の世代や固定履歴IDを書き換えず、完全同期後に未送信データを再検査する。両方を書き換えたデータや、サーバー未観測の履歴を新規作成と区別するには、端末側の生成・取込の規則が必要。#131 は本人再認証、削除の公開API、派生値、端末側取消、DB・バックアップの失効と復旧を接続する。pushのDB writerは呼び出し元で再認証済みの本人IDを確定する契約とする。
 
 ## 検証と追跡
 
@@ -82,4 +82,4 @@ payloadの項目は表の形に限る。元音源、URI、Cookie、tokenなど�
 | FR-USE-03 / NFR-PRIV-02 | 一時PostgreSQLで登録端末と本人の分離、同意の適用・撤回、用途未許可のProvider拒否、URI・未定義の秘密項目の拒否、履歴payloadとダイジェストの消去、削除済みイベントIDの409 |
 | R-04 / ADR-006 | 一時HTTPSリスナーの認証付きpush、V001からの移行とV002失敗後の再試行 |
 
-検証結果と対象commitは [試験結果台帳](../traceability/results.json) に記録する。pullの410と完全同期、Androidからの送信、Providerの実許諾、運用環境での配備・失効・復旧は未実施。実機とDACでの試験はサーバーのpush契約には不適用。
+検証結果と対象commitは [試験結果台帳](../traceability/results.json) に記録する。pullの410と完全同期の検証状況は [同期pull v1](sync-pull-v1.md) を参照。Androidからの送信、Providerの実許諾、運用環境での配備・失効・復旧は未実施。実機とDACでの試験はサーバーのpush契約には不適用。

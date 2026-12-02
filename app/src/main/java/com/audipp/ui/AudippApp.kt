@@ -67,6 +67,10 @@ import com.audipp.ui.navigation.NavigationPlaybackBar
 import com.audipp.ui.navigation.NavigationPlaybackState
 import com.audipp.ui.navigation.PlaybackControl
 import com.audipp.ui.navigation.RecentPlays
+import com.audipp.ui.settings.DataHandlingContent
+import com.audipp.ui.settings.HelpContent
+import com.audipp.ui.settings.LicensesScreen
+import com.audipp.ui.settings.SettingsContent
 import com.audipp.ui.settings.ThemeSettingsScreen
 import com.audipp.ui.settings.ThemeSettingsState
 import com.audipp.ui.theme.AudippSpacing
@@ -78,6 +82,8 @@ internal enum class NavigationTab(@param:StringRes val label: Int) {
 
 internal enum class NavigationPage(@param:StringRes val label: Int) {
     SETTINGS(R.string.settings), APPEARANCE(R.string.appearance), UPNP(R.string.upnp_output),
+    HELP(R.string.settings_help), DATA_HANDLING(R.string.settings_data_handling),
+    LICENSES(R.string.settings_licenses),
     QUEUE(R.string.navigation_queue), SOURCE(R.string.source_manage),
 }
 
@@ -96,10 +102,12 @@ internal data class NavigationDestination(
     fun back(): NavigationDestination? = when {
         nowPlaying == NowPlayingLayer.QUEUE -> copy(nowPlaying = NowPlayingLayer.PLAYER)
         nowPlaying == NowPlayingLayer.PLAYER -> copy(nowPlaying = null)
-        page == NavigationPage.APPEARANCE || page == NavigationPage.UPNP -> copy(page = NavigationPage.SETTINGS)
-        page != null -> copy(page = null)
-        tab != NavigationTab.HOME -> select(NavigationTab.HOME)
-        else -> null
+        else -> when (page) {
+            NavigationPage.APPEARANCE, NavigationPage.UPNP, NavigationPage.HELP,
+            NavigationPage.DATA_HANDLING, NavigationPage.LICENSES -> copy(page = NavigationPage.SETTINGS)
+            NavigationPage.SETTINGS, NavigationPage.QUEUE, NavigationPage.SOURCE -> copy(page = null)
+            null -> if (tab != NavigationTab.HOME) select(NavigationTab.HOME) else null
+        }
     }
 }
 
@@ -241,6 +249,8 @@ internal fun AudippApp(
                         screenState.SaveableStateProvider(currentPage?.name ?: tab.name) {
                             if (currentPage == NavigationPage.UPNP) {
                                 UpnpScreen()
+                            } else if (currentPage == NavigationPage.LICENSES) {
+                                LicensesScreen()
                             } else if (currentPage == null && tab == NavigationTab.LIBRARY) {
                                 LibraryScreen(library, libraryNotice(sources, registration, library.lastScan), actions, loadArtwork)
                             } else {
@@ -253,22 +263,16 @@ internal fun AudippApp(
                                         )
                                     }
                                     when (currentPage) {
-                                        NavigationPage.SETTINGS -> {
-                                            TextButton(onClick = { page = NavigationPage.APPEARANCE }) {
-                                                Text(stringResource(R.string.appearance))
-                                            }
-                                            TextButton(onClick = { page = NavigationPage.UPNP }) {
-                                                Text(stringResource(R.string.upnp_output))
-                                            }
-                                            Text(androidVersion, style = MaterialTheme.typography.bodyMedium)
-                                        }
+                                        NavigationPage.SETTINGS -> SettingsContent(androidVersion) { page = it }
                                         NavigationPage.APPEARANCE -> ThemeSettingsScreen(themeState, onTheme, onRetryTheme)
+                                        NavigationPage.HELP -> HelpContent()
+                                        NavigationPage.DATA_HANDLING -> DataHandlingContent()
                                         NavigationPage.QUEUE -> QueueContent(playback)
                                         NavigationPage.SOURCE -> SourceScreen(
                                             sources, registration, library.lastScan,
                                             onAddMusic, onRetrySources, onRetryScan, onCancelScan,
                                         )
-                                        NavigationPage.UPNP -> Unit
+                                        NavigationPage.UPNP, NavigationPage.LICENSES -> Unit
                                         null -> when (tab) {
                                             NavigationTab.HOME, NavigationTab.LIBRARY -> {
                                                 LocalMusic(sources, registration, onAddMusic, onRetrySources, onRetryScan, onCancelScan)

@@ -3180,54 +3180,78 @@
   },
   {
     "case_id": "E01-05-query-unit-and-robolectric-2026-11-22",
-    "requirement_ids": ["FR-SRC-03"],
-    "test_ids": ["TEST-LIB-02"],
+    "requirement_ids": [
+      "FR-SRC-03"
+    ],
+    "test_ids": [
+      "TEST-LIB-02"
+    ],
     "commit": "6e09949ecd1b179f7b4be578fd26af30f4ffa47e",
     "stage": "CURRENT",
     "outcome": "PASS",
     "execution": "EXECUTED",
     "permission": "NOT_REQUIRED",
     "reason": "Robolectric の Room 試験4件と Flow の単体試験1件が成功した。6属性の並びと件数、欠損タグ、日本語・英語・長い文字列・空条件、ページ境界、DB 更新後の再取得、旧検索の取消と保留中の結果の破棄を確認した。",
-    "evidence": ["app/src/test/java/com/audipp/data/db/LibraryQueryDaoTest.kt"],
+    "evidence": [
+      "app/src/test/java/com/audipp/data/db/LibraryQueryDaoTest.kt"
+    ],
     "limitations": "合成データを使った。旧検索の取消と遅延結果の試験は DAO の結果 Flow を置き換えて実施した。"
   },
   {
     "case_id": "E01-05-query-api23-2026-11-22",
-    "requirement_ids": ["FR-SRC-03"],
-    "test_ids": ["TEST-LIB-02"],
+    "requirement_ids": [
+      "FR-SRC-03"
+    ],
+    "test_ids": [
+      "TEST-LIB-02"
+    ],
     "commit": "6e09949ecd1b179f7b4be578fd26af30f4ffa47e",
     "stage": "CURRENT",
     "outcome": "PASS",
     "execution": "EXECUTED",
     "permission": "NOT_REQUIRED",
     "reason": "API 23 の x86_64 エミュレーターで計装試験2件が成功した。日本語・英語・長い文字列・空条件、同名アルバムの別 ID、欠損タグ、空ページの総件数を確認した。インメモリ DB の合成1,000曲に対し、Main から50曲ずつ20ページを順次取得した。取得待ち時間は合計114.5 ms、初回8.1 ms、最大8.5 msだった。",
-    "evidence": ["app/src/androidTest/java/com/audipp/data/db/LibraryQueryDeviceTest.kt"],
+    "evidence": [
+      "app/src/androidTest/java/com/audipp/data/db/LibraryQueryDeviceTest.kt"
+    ],
     "limitations": "DB への投入時間、端末上の UI 描画とスクロール、実利用 DB の性能は測定範囲外。"
   },
   {
     "case_id": "E01-05-query-api36-2026-11-22",
-    "requirement_ids": ["FR-SRC-03"],
-    "test_ids": ["TEST-LIB-02"],
+    "requirement_ids": [
+      "FR-SRC-03"
+    ],
+    "test_ids": [
+      "TEST-LIB-02"
+    ],
     "commit": "8ff6abe99148bce0615ac272c12dbccd648facd4",
     "stage": "CURRENT",
     "outcome": "PASS",
     "execution": "EXECUTED",
     "permission": "NOT_REQUIRED",
     "reason": "API 36 の x86_64 エミュレーターで計装試験2件が成功した。API 23 と同じ条件を確認し、インメモリ DB の合成1,000曲を Main から50曲ずつ20ページ順に取得した。取得待ち時間は合計106.7 ms、初回17.9 ms、最大17.9 msだった。",
-    "evidence": ["app/src/androidTest/java/com/audipp/data/db/LibraryQueryDeviceTest.kt"],
+    "evidence": [
+      "app/src/androidTest/java/com/audipp/data/db/LibraryQueryDeviceTest.kt"
+    ],
     "limitations": "DB への投入時間、端末上の UI 描画とスクロール、実利用 DB の性能は測定範囲外。"
   },
   {
     "case_id": "E01-05-query-scroll-and-device-2026-11-22",
-    "requirement_ids": ["FR-SRC-03"],
-    "test_ids": ["TEST-LIB-02"],
+    "requirement_ids": [
+      "FR-SRC-03"
+    ],
+    "test_ids": [
+      "TEST-LIB-02"
+    ],
     "commit": "6e09949ecd1b179f7b4be578fd26af30f4ffa47e",
     "stage": "CURRENT",
     "outcome": "NOT_RUN",
     "execution": "NOT_RUN",
     "permission": "NOT_REQUIRED",
     "reason": "画面での1,000曲のスクロールと物理端末での検索は未実施。画面実装は Issue #84 と #117 で扱う。",
-    "evidence": ["app/src/androidTest/java/com/audipp/data/db/LibraryQueryDeviceTest.kt"],
+    "evidence": [
+      "app/src/androidTest/java/com/audipp/data/db/LibraryQueryDeviceTest.kt"
+    ],
     "limitations": "検索層のデータ取得時間を計測した。フレーム時間、画像描画、実ライブラリでの動作は未測定。"
   },
   {
@@ -4421,6 +4445,163 @@
     "reason": "2026-12-01、Galaxy S25（SM-S931Z、Android 16、arm64-v8a）の debug ビルド。出力のデジタル・アナログ実測と USB DAC は未確認。",
     "evidence": [],
     "limitations": "合否は不明。端末のシリアル、スクリーンショット、生ログは台帳に載せていない。"
+  },
+  {
+    "case_id": "E09-02-rankings-gradle-2026-12-01",
+    "requirement_ids": [
+      "FR-USE-02"
+    ],
+    "test_ids": [
+      "TEST-STATS-01"
+    ],
+    "commit": "766ccfa1357d0912fdd65eaf23a5960d8b082e34",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01 に司令塔が ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug を実行し、成功した。単体試験は今回追加した試験を含む 622 件で、失敗 0 件、スキップ 1 件。",
+    "evidence": [
+      "司令塔からの Gradle 実行結果の報告（2026-12-01、Issue #111）"
+    ],
+    "limitations": "PASS の範囲は指定の Gradle タスク。端末 ID とサンプルレートは履歴に保存されず不明区分となり、ハイレゾ判定は保留。Provider 履歴は統計用途の許諾を対応付けられないため集計対象外。SAF 走査はジャンルを読み取らず、ライブラリに値がなければ不明区分となる。"
+  },
+  {
+    "case_id": "E09-02-rankings-device-and-volume-2026-12-01",
+    "requirement_ids": [
+      "FR-USE-02"
+    ],
+    "test_ids": [
+      "TEST-STATS-01"
+    ],
+    "commit": "766ccfa1357d0912fdd65eaf23a5960d8b082e34",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01 時点で、実機確認、計装試験、大量履歴での性能・メモリ計測は未実施。",
+    "evidence": [],
+    "limitations": "実機・計装での動作と、大量履歴での処理性能・メモリ使用量は未確認。"
+  },
+  {
+    "case_id": "E10-05-sync-pull-server-2026-12-01",
+    "requirement_ids": [
+      "FR-USE-03",
+      "NFR-PRIV-02"
+    ],
+    "test_ids": [
+      "TEST-SYNC-01"
+    ],
+    "commit": "8bc52a2efd91d4a8f9047cadae06043642e4fd2e",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-01、司令塔が `./gradlew -p server test installDist distTar` を実行し、成功した。一時PostgreSQLを使うサーバー試験は29件、失敗0件。",
+    "evidence": [
+      "司令塔のサーバー検証結果報告（2026-12-01）"
+    ],
+    "limitations": "当該commitのサーバー検証に限定する。実運用・端末結合などの未実施項目は同日の別記録を参照。"
+  },
+  {
+    "case_id": "E10-05-sync-pull-unverified-2026-12-01",
+    "requirement_ids": [
+      "FR-USE-03",
+      "NFR-PRIV-02"
+    ],
+    "test_ids": [
+      "TEST-SYNC-01"
+    ],
+    "commit": "8bc52a2efd91d4a8f9047cadae06043642e4fd2e",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "UNKNOWN",
+    "reason": "2026-12-01時点で、実サーバーへの配備、Android端末との結合、端末個別の失効、端末の未送信データの保持、バックアップからの復旧、負荷と長期の削除記録量は未実施。",
+    "evidence": [],
+    "limitations": "列挙した項目の結果は未確認。"
+  },
+  {
+    "case_id": "issue-87-settings-host-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-04",
+      "FR-UI-05",
+      "NFR-UX-01"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "ed35464111f824b19aecfc4268a7db67a3d4c450",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、司令塔が ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest を実行し、成功した。単体試験は617件、失敗0件、skip 1件。",
+    "evidence": [
+      "司令塔が報告した Issue #87 の検証結果（2026-12-02）"
+    ],
+    "limitations": "ホストでのビルド・単体試験・Lint と計装試験 APK の組み立ての結果に限る。"
+  },
+  {
+    "case_id": "issue-87-settings-instrumentation-api36-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-04",
+      "FR-UI-05",
+      "NFR-UX-01",
+      "FR-UI-02"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "ed35464111f824b19aecfc4268a7db67a3d4c450",
+    "stage": "CURRENT",
+    "outcome": "FAIL",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、API 36 の一時エミュレーター（Pixel 2 相当）で計装試験101件を実行し、100件成功、1件失敗。失敗したのは LibraryUiTest.theViewSurvivesRotationAndLostAccessOffersPickingTheFolderAgain。",
+    "evidence": [
+      "司令塔が報告した Issue #87 の検証結果（2026-12-02）"
+    ],
+    "limitations": "失敗した試験は、この変更を含まない main 6f2452a でも失敗したことがある既知の不安定な試験。"
+  },
+  {
+    "case_id": "issue-87-restore-two-phase-api36-2026-12-02",
+    "requirement_ids": [
+      "FR-PLY-04",
+      "NFR-REL-03"
+    ],
+    "test_ids": [
+      "TEST-RESTORE-01"
+    ],
+    "commit": "ed35464111f824b19aecfc4268a7db67a3d4c450",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、API 36 の一時エミュレーター（Pixel 2 相当）で復元の2段階試験が成功した。",
+    "evidence": [
+      "司令塔が報告した Issue #87 の検証結果（2026-12-02）"
+    ],
+    "limitations": "復元の2段階試験の結果に限る。API 23 と実機は未実施。"
+  },
+  {
+    "case_id": "issue-87-settings-unverified-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-04",
+      "FR-UI-05",
+      "NFR-UX-01",
+      "NFR-A11Y-01"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "ed35464111f824b19aecfc4268a7db67a3d4c450",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02、実機、TalkBack、英語表示と文字拡大の目視、API 23 は未実施。",
+    "evidence": [],
+    "limitations": "診断プレビュー（#126）と未実装機能の同意は今回の範囲外。"
   },
   {
     "case_id": "issue-229-gradle-2026-12-02",

@@ -81,20 +81,7 @@ class NavigationOnboardingTest {
             }))
             awaitNode(query)
 
-            var orientation = Configuration.ORIENTATION_UNDEFINED
-            scenario.onActivity {
-                orientation = it.resources.configuration.orientation
-                it.requestedOrientation = if (orientation == Configuration.ORIENTATION_PORTRAIT) {
-                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                }
-            }
-            waitUntil("Activity rotates") {
-                var rotated = false
-                scenario.onActivity { rotated = it.resources.configuration.orientation != orientation }
-                rotated
-            }
+            rotate(scenario)
             awaitNode(query)
             click(R.string.navigation_queue)
             awaitNode(R.string.navigation_queue_empty)
@@ -111,6 +98,50 @@ class NavigationOnboardingTest {
             waitUntil("Home back leaves the activity") {
                 instrumentation.uiAutomation.rootInActiveWindow?.packageName != context.packageName
             }
+        }
+    }
+
+    @Test
+    fun settingsInformationPagesRetainTheirParentAfterRotationAndRecreation() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            click(R.string.navigation_search)
+            awaitHeading(R.string.navigation_search)
+            click(R.string.settings)
+            awaitHeading(R.string.settings_general)
+
+            click(R.string.settings_help)
+            awaitHeading(R.string.settings_help)
+            awaitNode(R.string.settings_help_volume_body)
+            rotate(scenario)
+            awaitHeading(R.string.settings_help)
+            rotate(scenario)
+            click(R.string.back)
+            awaitHeading(R.string.settings_general)
+
+            click(R.string.settings_data_handling)
+            awaitHeading(R.string.settings_data_handling)
+            awaitNode(R.string.settings_data_library_body)
+            back()
+            awaitHeading(R.string.settings_general)
+
+            click(R.string.settings_licenses)
+            awaitHeading(R.string.settings_licenses)
+            awaitNode(context.getString(
+                R.string.settings_license_entry,
+                context.getString(R.string.app_name),
+                context.getString(R.string.settings_license_audipp),
+            ))
+            awaitNode("Activity Compose license") {
+                val text = it.text?.toString().orEmpty()
+                text.startsWith("androidx.activity:activity-compose:") &&
+                    text.endsWith("The Apache Software License, Version 2.0")
+            }
+            scenario.recreate()
+            awaitHeading(R.string.settings_licenses)
+            back()
+            awaitHeading(R.string.settings_general)
+            back()
+            awaitHeading(R.string.navigation_search)
         }
     }
 
@@ -198,6 +229,23 @@ class NavigationOnboardingTest {
     }
 
     private fun back() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+
+    private fun rotate(scenario: ActivityScenario<MainActivity>) {
+        var orientation = Configuration.ORIENTATION_UNDEFINED
+        scenario.onActivity {
+            orientation = it.resources.configuration.orientation
+            it.requestedOrientation = if (orientation == Configuration.ORIENTATION_PORTRAIT) {
+                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        }
+        waitUntil("Activity rotates") {
+            var rotated = false
+            scenario.onActivity { rotated = it.resources.configuration.orientation != orientation }
+            rotated
+        }
+    }
 
     private fun click(@StringRes label: Int) = click(context.getString(label))
 

@@ -143,6 +143,10 @@ Issue #78 の試行・聴取区間の記録、Room v5 → v6 の移行、再生�
 
 Issue #19の完成版ナビゲーション比較、36画面の入口・状態・戻り先・幅の候補と文書検証は [UIレビュー案](specifications/12_navigation_proposal.md) を参照してください。Home起動・Home / Library / Search / Visualizer の構成と幅・戻る規則は2026-11-22に採用し、採否と理由を同文書の§9に記録しています。採用はTEST-UI-01全体・実機操作試験の合格を意味しません。参照は承認済み原典の固定ハッシュ・行番号を変えないよう本ガイドで管理します。対象commitと検証結果は対応PRの証跡で追跡します。
 
+## 設定・ヘルプ・データの扱い・ライセンス
+
+Issue #87 の設定画面の区分、ヘルプとデータの扱いの記述根拠、依存ライセンス一覧の更新手順は [設定・ヘルプ・データの扱い・ライセンス v1](contracts/settings-help-v1.md) を参照してください。
+
 ## ADBでインストールする
 
 Issue #30のMediaLibraryService、MediaController接続、content URIの権限・取消と共通エラー、検証範囲は [標準ローカル再生 v1](contracts/local-playback-v1.md) を参照してください。実機の音声・画面OFF操作の成功はホストのService試験から推定しません。
