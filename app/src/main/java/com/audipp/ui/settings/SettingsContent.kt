@@ -19,7 +19,8 @@ import com.audipp.ui.theme.AudippSpacing
 internal fun SettingsContent(androidVersion: String, open: (NavigationPage) -> Unit) {
     SettingsSection(R.string.settings_general) {
         for (page in listOf(
-            NavigationPage.APPEARANCE, NavigationPage.HELP, NavigationPage.DATA_HANDLING, NavigationPage.LICENSES,
+            NavigationPage.APPEARANCE, NavigationPage.HELP, NavigationPage.DATA_HANDLING,
+            NavigationPage.DATA_TRANSFER, NavigationPage.LICENSES,
         )) {
             TextButton(onClick = { open(page) }) { Text(stringResource(page.label)) }
         }

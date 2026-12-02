@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.withTransaction
 import com.audipp.AudippApplication
+import com.audipp.data.export.UserDataDao
 import com.audipp.domain.model.QueueEntry
 import com.audipp.domain.model.QueueEntryId
 import java.util.UUID
@@ -35,6 +36,7 @@ abstract class LibraryDatabase : RoomDatabase() {
     internal abstract fun albumDao(): AlbumDao
     internal abstract fun safScanDao(): SafScanDao
     internal abstract fun playbackHistoryDao(): PlaybackHistoryDao
+    internal abstract fun userDataDao(): UserDataDao
 
     suspend fun appendPlaylistToQueue(
         playlistId: String,
