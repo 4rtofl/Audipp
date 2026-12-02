@@ -328,6 +328,36 @@ class MpdRendererTest {
         watching.cancelAndJoin()
     }
 
+    @Test fun losingOnlyTheIdleConnectionLosesTheServerAndTheReconnectRequiresAResync() = runBlocking {
+        val fake = server()
+        val (_, session) = fake.session(patient)
+        session.connect()
+        session.readQueue()
+        val watching = launch(Dispatchers.Default) { session.watch() }
+        eventually { fake.requests("idle").isNotEmpty() }
+
+        fake.dropConnection(fake.requests("idle").first().first)
+        fake.addSong("http://nas.test/while-half-connected.flac")
+        withTimeout(5_000) { watching.join() }
+        assertEquals(RendererConnection.OFFLINE, session.state.value.connection)
+        eventually { 1 in fake.closedConnections }
+
+        assertTrue(session.connect() is NetworkResult.Success)
+        assertTrue(session.state.value.requiresQueueResync)
+    }
+
+    @Test fun watchClosesTheIdleSocketWhenTheObservationAfterOpeningItFails() = runBlocking {
+        val fake = server()
+        val (_, session) = fake.session()
+        session.connect()
+        fake.stalled += "status"
+        withTimeout(5_000) { session.watch() }
+        // The idle connection was opened (number 2) but never used for an idle request.
+        assertTrue(fake.requests("idle").isEmpty())
+        eventually { 2 in fake.closedConnections }
+        assertEquals(RendererConnection.OFFLINE, session.state.value.connection)
+    }
+
     @Test fun aTimedOutObservationLeavesNoObservation() = runBlocking {
         val fake = server()
         val (_, session) = fake.session()

@@ -239,6 +239,16 @@ internal class MpdRendererAdapter(
         }
     }
 
+    /** Closes the idle connection only; the control connection stays. */
+    fun closeIdle(device: RendererDevice) {
+        if (!isConfigured(device)) return
+        val idle = synchronized(lock) {
+            val current = links
+            current?.idle.also { current?.idle = null }
+        }
+        idle?.close()
+    }
+
     override suspend fun disconnect(device: RendererDevice): NetworkResult<Unit> {
         if (!isConfigured(device)) return NetworkResult.Failure(NetworkFailure.INVALID_INPUT)
         var previous: Links?

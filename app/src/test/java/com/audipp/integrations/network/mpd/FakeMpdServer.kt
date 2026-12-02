@@ -80,6 +80,9 @@ internal class FakeMpdServer(
         changes++
     }
 
+    /** Closes one connection by its number, as a network fault that hits only that socket. */
+    fun dropConnection(number: Int) { try { sockets[number - 1].close() } catch (_: IOException) {} }
+
     fun dropConnections() = sockets.forEach { try { it.close() } catch (_: IOException) {} }
 
     override fun close() {

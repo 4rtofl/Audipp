@@ -69,23 +69,40 @@ internal class MpdRendererSession(
         return result
     }
 
-    /** Returns when the connection is lost, the output changes, or MPD cannot report changes. */
+    /**
+     * Returns when the connection is lost, the output changes, or MPD cannot report changes. Whichever way it
+     * returns, the idle connection is closed. Losing either of the two connections loses the server: without
+     * the idle connection changes can no longer be followed, and a request that failed has closed the control one.
+     */
     suspend fun watch() {
-        while (rejection() == null) {
-            val idle = access.call(retrySafe = false, rejection = ::rejection) { adapter.openIdle(device, it) }
-            if (idle is NetworkResult.Failure) {
-                if (idle.reason == NetworkFailure.TIMEOUT) continue
-                if (idle.reason == NetworkFailure.OFFLINE) observe()
-                return
+        try {
+            while (rejection() == null) {
+                val idle = access.call(retrySafe = false, rejection = ::rejection) { adapter.openIdle(device, it) }
+                if (idle is NetworkResult.Failure) {
+                    if (idle.reason == NetworkFailure.TIMEOUT) continue
+                    if (idle.reason in lost) lose()
+                    return
+                }
+                val observed = observe()
+                if (observed is NetworkResult.Failure) {
+                    if (observed.reason in lost) lose()
+                    return
+                }
+                val change = access.call(retrySafe = false, rejection = ::rejection) { adapter.awaitChange(device) }
+                if (change is NetworkResult.Failure && change.reason != NetworkFailure.TIMEOUT) {
+                    if (change.reason in lost) lose()
+                    return
+                }
             }
-            if (observe() is NetworkResult.Failure) return
-            val change = access.call(retrySafe = false, rejection = ::rejection) { adapter.awaitChange(device) }
-            if (change is NetworkResult.Failure && change.reason != NetworkFailure.TIMEOUT) {
-                // Publish what the control connection says, so a lost server is not left shown as CONNECTED.
-                if (change.reason == NetworkFailure.OFFLINE) observe()
-                return
-            }
+        } finally {
+            adapter.closeIdle(device)
         }
+    }
+
+    // Closes what is left and lets the next observation publish OFFLINE; the owner reconnects explicitly.
+    private suspend fun lose() {
+        adapter.disconnect(device)
+        observe()
     }
 
     suspend fun disconnect(): NetworkResult<Unit> = client.disconnect()
@@ -94,5 +111,9 @@ internal class MpdRendererSession(
         currentContext() != context -> NetworkFailure.STALE_RESPONSE
         state.value.connection != RendererConnection.CONNECTED -> NetworkFailure.OFFLINE
         else -> null
+    }
+
+    private companion object {
+        val lost = setOf(NetworkFailure.OFFLINE, NetworkFailure.TIMEOUT, NetworkFailure.IO, NetworkFailure.INVALID_RESPONSE)
     }
 }
