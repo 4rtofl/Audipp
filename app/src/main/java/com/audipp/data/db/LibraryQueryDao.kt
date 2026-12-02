@@ -146,6 +146,18 @@ abstract class LibraryQueryDao {
 private val <T> LibraryFilter<T>.exactValue: T?
     get() = (this as? LibraryFilter.Exact)?.value
 
+private const val VARIANT_TAGS = """
+    v.local_container IS NOT NULL OR v.local_title IS NOT NULL
+        OR v.local_album IS NOT NULL OR v.local_artist IS NOT NULL
+        OR v.local_album_artist IS NOT NULL OR v.local_pcm_storage_bits IS NOT NULL
+        OR v.local_pcm_floating_point IS NOT NULL OR v.local_artwork_ref IS NOT NULL
+"""
+
+internal const val LIBRARY_TAG_ARTIST = """
+    CASE WHEN $VARIANT_TAGS THEN NULLIF(TRIM(v.local_artist), '')
+         ELSE NULLIF(TRIM(t.artist_display), '') END
+"""
+
 /** Local Variants with the values the library lists show and filter on; missing values stay NULL. */
 private const val ITEMS = """
     WITH credit_names AS (
@@ -154,12 +166,9 @@ private const val ITEMS = """
     ), metadata AS (
         SELECT v.variant_id, v.track_id, v.album_id, v.codec, v.disc_no, v.track_no,
                v.local_folder AS folder, ls.root_id,
-               v.local_title, v.local_album, v.local_artist, v.local_container,
-               v.local_container IS NOT NULL OR v.local_title IS NOT NULL
-                   OR v.local_album IS NOT NULL OR v.local_artist IS NOT NULL
-                   OR v.local_album_artist IS NOT NULL OR v.local_pcm_storage_bits IS NOT NULL
-                   OR v.local_pcm_floating_point IS NOT NULL OR v.local_artwork_ref IS NOT NULL AS variant_tags,
-               t.title AS track_title, t.artist_display, t.genre, t.year, a.title AS album_title
+               v.local_title, v.local_album, v.local_container,
+               ($VARIANT_TAGS) AS variant_tags, $LIBRARY_TAG_ARTIST AS tag_artist,
+               t.title AS track_title, t.genre, t.year, a.title AS album_title
         FROM track_variants v
         JOIN sources s ON s.source_id = v.source_id AND s.kind = 'LOCAL'
         JOIN tracks t ON t.track_id = v.track_id
@@ -169,8 +178,8 @@ private const val ITEMS = """
         SELECT variant_id, track_id, album_id, variant_tags, disc_no, track_no, folder, root_id,
                NULLIF(TRIM(CASE WHEN variant_tags THEN local_title ELSE track_title END), '') AS title,
                NULLIF(TRIM(CASE WHEN variant_tags THEN local_album ELSE album_title END), '') AS album,
-               CASE WHEN variant_tags THEN NULLIF(TRIM(local_artist), '')
-                    ELSE COALESCE(NULLIF(TRIM(artist_display), ''), (
+               CASE WHEN variant_tags THEN tag_artist
+                    ELSE COALESCE(tag_artist, (
                         SELECT name FROM credit_names
                         WHERE track_id = metadata.track_id AND name IS NOT NULL
                         ORDER BY role, ordinal LIMIT 1
