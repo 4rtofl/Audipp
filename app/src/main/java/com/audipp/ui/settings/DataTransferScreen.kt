@@ -91,12 +91,13 @@ internal fun DataTransferContent() {
 }
 
 @Composable
-private fun ExportPreview(bundle: ExportBundle) {
+internal fun ExportPreview(bundle: ExportBundle) {
     val document = bundle.document
     Text(
         stringResource(
             R.string.data_transfer_export_contents,
             document.playlists.size, document.history.events.size, document.deviceProfiles.profiles.size,
+            document.deviceProfiles.components.size,
         ),
     )
     Text(stringResource(R.string.data_transfer_export_sensitive), color = MaterialTheme.colorScheme.error)
@@ -109,12 +110,12 @@ private fun ExportPreview(bundle: ExportBundle) {
 }
 
 @Composable
-private fun ImportPreview(plan: ImportPlan) {
+internal fun ImportPreview(plan: ImportPlan) {
     Text(
         stringResource(
             R.string.data_transfer_import_contents,
             plan.playlists.size, plan.playlists.sumOf { it.entries.size },
-            plan.historyEvents.size, plan.profiles.size,
+            plan.historyEvents.size, plan.profiles.size, plan.components.size,
         ),
     )
     val skipped = plan.skipped
