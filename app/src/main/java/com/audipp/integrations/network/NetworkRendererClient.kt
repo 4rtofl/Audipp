@@ -92,6 +92,20 @@ class NetworkRendererClient(
         publish(state.value.copy(requiresQueueResync = required))
     }
 
+    // For adapters with requests of their own (MPD): the connection such a request belongs to, if there is one.
+    internal fun connectedGeneration(): Long? = synchronized(lock) {
+        generation.takeIf { state.value.connection == RendererConnection.CONNECTED }
+    }
+
+    // [release] runs under the lock: a connect() that starts meanwhile must not have its connection released.
+    internal fun loseConnection(token: Long, release: () -> Unit) {
+        synchronized(lock) {
+            if (token != generation) return
+            release()
+            commit<Unit>(token, NetworkResult.Failure(NetworkFailure.OFFLINE)) { this }
+        }
+    }
+
     suspend fun disconnect(): NetworkResult<Unit> {
         synchronized(lock) {
             generation++

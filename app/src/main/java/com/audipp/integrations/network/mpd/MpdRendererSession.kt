@@ -64,8 +64,12 @@ internal class MpdRendererSession(
     }
 
     suspend fun readQueue(): NetworkResult<MpdQueue> {
+        val generation = client.connectedGeneration()
         val result = access.call(rejection = ::rejection) { adapter.readQueue(device) }
-        if (result is NetworkResult.Success) client.setQueueResync(adapter.resyncRequired)
+        when (result) {
+            is NetworkResult.Success -> client.setQueueResync(adapter.resyncRequired)
+            is NetworkResult.Failure -> if (generation != null && result.reason in lost) lose(generation)
+        }
         return result
     }
 
@@ -75,22 +79,23 @@ internal class MpdRendererSession(
      * the idle connection changes can no longer be followed, and a request that failed has closed the control one.
      */
     suspend fun watch() {
+        val generation = client.connectedGeneration() ?: return
         try {
             while (rejection() == null) {
                 val idle = access.call(retrySafe = false, rejection = ::rejection) { adapter.openIdle(device, it) }
                 if (idle is NetworkResult.Failure) {
-                    if (idle.reason == NetworkFailure.TIMEOUT) continue
-                    if (idle.reason in lost) lose()
+                    if (idle.reason in lost) lose(generation)
                     return
                 }
                 val observed = observe()
                 if (observed is NetworkResult.Failure) {
-                    if (observed.reason in lost) lose()
+                    if (observed.reason in lost) lose(generation)
                     return
                 }
                 val change = access.call(retrySafe = false, rejection = ::rejection) { adapter.awaitChange(device) }
+                // Only this TIMEOUT means "nothing changed"; anywhere else the server did not answer.
                 if (change is NetworkResult.Failure && change.reason != NetworkFailure.TIMEOUT) {
-                    if (change.reason in lost) lose()
+                    if (change.reason in lost) lose(generation)
                     return
                 }
             }
@@ -99,11 +104,8 @@ internal class MpdRendererSession(
         }
     }
 
-    // Closes what is left and lets the next observation publish OFFLINE; the owner reconnects explicitly.
-    private suspend fun lose() {
-        adapter.disconnect(device)
-        observe()
-    }
+    // Closes what is left of that connection and publishes OFFLINE; the owner reconnects explicitly.
+    private fun lose(generation: Long) = client.loseConnection(generation, adapter::closeLinks)
 
     suspend fun disconnect(): NetworkResult<Unit> = client.disconnect()
 

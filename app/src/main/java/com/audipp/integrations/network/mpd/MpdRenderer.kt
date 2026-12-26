@@ -251,6 +251,12 @@ internal class MpdRendererAdapter(
 
     override suspend fun disconnect(device: RendererDevice): NetworkResult<Unit> {
         if (!isConfigured(device)) return NetworkResult.Failure(NetworkFailure.INVALID_INPUT)
+        closeLinks()
+        return NetworkResult.Success(Unit)
+    }
+
+    /** Closes both connections, and supersedes a [connect] that is still opening. */
+    fun closeLinks() {
         var previous: Links?
         synchronized(lock) {
             previous = links
@@ -258,7 +264,6 @@ internal class MpdRendererAdapter(
             generation++
         }
         previous?.close()
-        return NetworkResult.Success(Unit)
     }
 
     private fun isConfigured(candidate: RendererDevice) = candidate.id == device.id &&

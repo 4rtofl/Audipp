@@ -358,6 +358,64 @@ class MpdRendererTest {
         assertEquals(RendererConnection.OFFLINE, session.state.value.connection)
     }
 
+    @Test fun anIdleConnectionThatCannotBeOpenedInTimeLosesTheServerInsteadOfBeingRetried() = runBlocking {
+        val fake = server()
+        val (_, session) = fake.session()
+        session.connect()
+        val gate = CountDownLatch(1)
+        fake.acceptGate = gate
+        withTimeout(5_000) { session.watch() }
+        assertEquals(2, fake.connections)
+        assertEquals(RendererConnection.OFFLINE, session.state.value.connection)
+        assertNull(session.state.value.observation)
+        eventually { 1 in fake.closedConnections }
+
+        gate.countDown()
+        assertTrue(session.connect() is NetworkResult.Success)
+        assertEquals(RendererConnection.CONNECTED, session.state.value.connection)
+    }
+
+    @Test fun aQueueReadThatFindsTheConnectionLostLeavesNoOldPlaybackStateAndCanBeReconnected() = runBlocking {
+        for ((reason, lose) in listOf<Pair<NetworkFailure, (FakeMpdServer) -> Unit>>(
+            NetworkFailure.OFFLINE to { it.dropConnections() },
+            NetworkFailure.TIMEOUT to { it.stalled += "playlistinfo" },
+        )) {
+            val fake = server()
+            val (_, session) = fake.session()
+            session.connect()
+            assertEquals(RendererPhase.STOPPED, session.state.value.observation?.phase)
+            lose(fake)
+            assertEquals(reason, session.readQueue().failure())
+            assertEquals(RendererConnection.OFFLINE, session.state.value.connection)
+            assertNull(session.state.value.observation)
+            assertNull(session.state.value.capabilities)
+            assertEquals(1, fake.connections)
+
+            fake.stalled.clear()
+            assertTrue(session.connect() is NetworkResult.Success)
+            assertEquals(0, session.readQueue().value().songs.size)
+        }
+    }
+
+    @Test fun aQueueReadOfTheReplacedConnectionDoesNotLoseTheNewOne() = runBlocking {
+        val fake = server()
+        val (_, session) = fake.session(patient)
+        session.connect()
+        fake.stalled += "playlistinfo"
+        val late = async(Dispatchers.Default) { session.readQueue() }
+        eventually { fake.requests("playlistinfo").isNotEmpty() }
+        fake.stalled.clear()
+        val gate = CountDownLatch(1)
+        fake.acceptGate = gate
+        val connecting = async(Dispatchers.Default) { session.connect() }
+        // The old read fails while the new connection is still waiting for its greeting.
+        assertTrue(late.await() is NetworkResult.Failure)
+        gate.countDown()
+        assertTrue(connecting.await() is NetworkResult.Success)
+        assertEquals(RendererConnection.CONNECTED, session.state.value.connection)
+        assertEquals(0, session.readQueue().value().songs.size)
+    }
+
     @Test fun aTimedOutObservationLeavesNoObservation() = runBlocking {
         val fake = server()
         val (_, session) = fake.session()
