@@ -68,6 +68,7 @@ import com.audipp.ui.navigation.NavigationPlaybackState
 import com.audipp.ui.navigation.PlaybackControl
 import com.audipp.ui.navigation.RecentPlays
 import com.audipp.ui.settings.DataHandlingContent
+import com.audipp.ui.settings.DataTransferContent
 import com.audipp.ui.settings.HelpContent
 import com.audipp.ui.settings.LicensesScreen
 import com.audipp.ui.settings.SettingsContent
@@ -83,7 +84,7 @@ internal enum class NavigationTab(@param:StringRes val label: Int) {
 internal enum class NavigationPage(@param:StringRes val label: Int) {
     SETTINGS(R.string.settings), APPEARANCE(R.string.appearance), UPNP(R.string.upnp_output),
     HELP(R.string.settings_help), DATA_HANDLING(R.string.settings_data_handling),
-    LICENSES(R.string.settings_licenses),
+    LICENSES(R.string.settings_licenses), DATA_TRANSFER(R.string.data_transfer),
     QUEUE(R.string.navigation_queue), SOURCE(R.string.source_manage),
 }
 
@@ -104,7 +105,8 @@ internal data class NavigationDestination(
         nowPlaying == NowPlayingLayer.PLAYER -> copy(nowPlaying = null)
         else -> when (page) {
             NavigationPage.APPEARANCE, NavigationPage.UPNP, NavigationPage.HELP,
-            NavigationPage.DATA_HANDLING, NavigationPage.LICENSES -> copy(page = NavigationPage.SETTINGS)
+            NavigationPage.DATA_HANDLING, NavigationPage.LICENSES, NavigationPage.DATA_TRANSFER ->
+                copy(page = NavigationPage.SETTINGS)
             NavigationPage.SETTINGS, NavigationPage.QUEUE, NavigationPage.SOURCE -> copy(page = null)
             null -> if (tab != NavigationTab.HOME) select(NavigationTab.HOME) else null
         }
@@ -266,6 +268,7 @@ internal fun AudippApp(
                                         NavigationPage.APPEARANCE -> ThemeSettingsScreen(themeState, onTheme, onRetryTheme)
                                         NavigationPage.HELP -> HelpContent()
                                         NavigationPage.DATA_HANDLING -> DataHandlingContent()
+                                        NavigationPage.DATA_TRANSFER -> DataTransferContent()
                                         NavigationPage.QUEUE -> QueueContent(playback)
                                         NavigationPage.SOURCE -> SourceScreen(
                                             sources, registration, library.lastScan,

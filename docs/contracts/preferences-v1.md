@@ -18,7 +18,7 @@ val settings = store.data.first()
 
 `permitsExternalTransmission(purpose, requiredVersion)`は、指定用途の同意がtrueで、要求版と保存版が完全一致するときだけtrueを返す。未同意・撤回・他用途・古い版・将来版ではfalse。同意は`setConsent(purpose, ConsentDecision(version, false))`で撤回する。公開範囲をFRIENDSにしても外部送信同意は成立しない。送信する機能は送信直前にも最新の同意と用途許諾を検査する。既存のPCM技術能力や`PcmPermissions`の代用にしない。
 
-このストアが扱うのは小規模設定と同意の版・可否のみ。キュー・再生位置・token・URI・秘密を受け取る保存APIや汎用import/export APIは設けない。キューはRoom、暗号秘密は #28 が所有する。
+このストアが扱うのは小規模設定と同意の版・可否のみ。キュー・再生位置・token・URI・秘密を受け取る保存APIや汎用import/export APIは設けない。本人データの読み込み用の `restore` はテーマとビジュアライザーだけを1回の編集で書き、同意と公開範囲は受け取らない（[本人データの書き出しと読み込み v1](user-data-export-v1.md)）。キューはRoom、暗号秘密は #28 が所有する。
 
 ## 失敗と復旧
 

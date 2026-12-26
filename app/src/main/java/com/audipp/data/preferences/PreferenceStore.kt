@@ -43,6 +43,13 @@ class PreferenceStore internal constructor(private val dataStore: DataStore<Pref
         it[VISUALIZER_FPS] = visualizer.framesPerSecond
     }
 
+    /** 読み込みで戻す設定。公開範囲と同意は端末ごとの判断なので含めない。 */
+    suspend fun restore(theme: ThemeMode, visualizer: VisualizerPreferences) = update {
+        it[THEME] = theme.name
+        it[VISUALIZER_ENABLED] = visualizer.enabled
+        it[VISUALIZER_FPS] = visualizer.framesPerSecond
+    }
+
     suspend fun setSharingScope(scope: SharingScope) = update { it[SHARING_SCOPE] = scope.name }
 
     suspend fun setConsent(purpose: ConsentPurpose, decision: ConsentDecision) = update {
