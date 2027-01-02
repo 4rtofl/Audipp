@@ -4602,5 +4602,46 @@
     "reason": "2026-12-02、実機、TalkBack、英語表示と文字拡大の目視、API 23 は未実施。",
     "evidence": [],
     "limitations": "診断プレビュー（#126）と未実装機能の同意は今回の範囲外。"
+  },
+  {
+    "case_id": "issue-97-connection-profile-domain-host-2026-12-02",
+    "requirement_ids": [
+      "FR-DEV-04",
+      "FR-DEV-05"
+    ],
+    "test_ids": [
+      "TEST-DEVICE-01",
+      "TEST-AUD-03"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "記載のベースコミットに #97 の未コミット差分を適用した作業ツリーで、オフラインのドメイン契約試験8件が成功。同型 USB 2台と再接続での候補提示、照合順と表示上の優先順、前回選択と曖昧性、経路・音量確認と非音量の適用要求、適用不可・失敗・期限切れ・取消・古い応答を固定入力で検査した。",
+    "evidence": [
+      "app/src/test/java/com/audipp/domain/device/ConnectionProfilesTest.kt",
+      "gradle-run.sh --offline :app:testDebugUnitTest --tests com.audipp.domain.device.ConnectionProfilesTest"
+    ],
+    "limitations": "結果はドメイン判定の範囲。現行 USB の取得情報で確認済みシリアル識別は成立しない。監視・画面・Service の結合と適用の成否、経路と音量は実機未確認。"
+  },
+  {
+    "case_id": "issue-97-connection-profile-device-not-run-2026-12-02",
+    "requirement_ids": [
+      "FR-DEV-04",
+      "FR-DEV-05"
+    ],
+    "test_ids": [
+      "TEST-DEVICE-01",
+      "TEST-AUD-03"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "#97 の今回の実装範囲はドメイン判定。Service・画面と結合した設定適用、API 23・36 の計装試験と実機測定は未実施。",
+    "evidence": [],
+    "limitations": "同型 USB 機器の識別、切替前後の出力音量、DAC のハードウェア音量、高感度イヤホンでの急増は実機未確認。QLT-13 の DSP 後 True Peak は未測定。ドメインの適用可否は実際の経路・音量の変化を示すものではない。"
   }
 ]
