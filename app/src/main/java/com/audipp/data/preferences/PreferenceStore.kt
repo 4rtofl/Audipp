@@ -18,6 +18,7 @@ import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 
 enum class PreferenceOperation { READ, WRITE }
 
@@ -35,6 +36,29 @@ class PreferenceStore internal constructor(private val dataStore: DataStore<Pref
             if (error is IOException) throw storageError(PreferenceOperation.READ, error)
             throw error
         }
+
+    internal val appearanceData = dataStore.data
+        .map { decode(it).theme to decodeCustomThemes(it) }
+        .catch { error ->
+            if (error is IOException) throw storageError(PreferenceOperation.READ, error)
+            throw error
+        }
+
+    internal suspend fun setCustomThemes(change: (CustomThemes) -> CustomThemes) = update {
+        // 明示的なテーマ操作でだけ、読み取れない保存値を置き換える。
+        val saved = decodeCustomThemes(it) ?: CustomThemes(version = 1)
+        it[CUSTOM_THEMES] = Json.encodeToString(change(saved))
+    }
+
+    private fun decodeCustomThemes(preferences: Preferences): CustomThemes? = try {
+        val encoded = preferences[CUSTOM_THEMES]
+        if (encoded == null) CustomThemes(version = 1)
+        else Json.decodeFromString<CustomThemes>(encoded).takeIf { it.version == 1 }
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: ClassCastException) {
+        null
+    }
 
     suspend fun setTheme(theme: ThemeMode) = update { it[THEME] = theme.name }
 
@@ -109,6 +133,7 @@ class PreferenceStore internal constructor(private val dataStore: DataStore<Pref
     private companion object {
         val SCHEMA_VERSION = intPreferencesKey("schema_version")
         val THEME = stringPreferencesKey("theme")
+        val CUSTOM_THEMES = stringPreferencesKey("custom_themes")
         val VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
         val VISUALIZER_FPS = intPreferencesKey("visualizer_fps")
         val SHARING_SCOPE = stringPreferencesKey("sharing_scope")

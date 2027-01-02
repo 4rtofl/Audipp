@@ -8,14 +8,20 @@ import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionResult
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.audipp.MainActivity
+import com.audipp.R
 import com.audipp.data.db.LibraryBatch
 import com.audipp.data.db.QueueEditResult
 import com.audipp.data.db.SourceEntity
 import com.audipp.data.db.TrackEntity
 import com.audipp.data.db.VariantEntity
 import com.audipp.data.db.libraryDatabase
+import com.audipp.data.preferences.CustomTheme
+import com.audipp.data.preferences.ThemeColors
+import com.audipp.data.preferences.preferenceStore
 import com.audipp.domain.model.Availability
 import com.audipp.domain.model.ErrorDomain
 import com.audipp.domain.model.PlaybackPhase
@@ -25,11 +31,14 @@ import com.audipp.domain.model.QueueEntry
 import com.audipp.domain.model.QueueEntryId
 import com.audipp.domain.model.SourceKind
 import com.audipp.domain.model.VariantId
+import com.audipp.ui.nowplaying.AccessibilityRobot
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -227,6 +236,42 @@ class QueuePlaybackDeviceTest {
         assertEquals("$after", PlaybackPhase.PAUSED, after.phase)
         assertEquals("$after", a.entryId, after.currentEntryId)
         assertFalse(onMain { controller.playWhenReady })
+    }
+
+    @Test
+    fun テーマの既定復帰後も再生位置とキューを保つ() {
+        val first = entry("a")
+        val second = entry("b")
+        seed(first to 60_000, second to 4_000)
+        val store = context.preferenceStore
+        val previous = runBlocking { requireNotNull(store.appearanceData.first().second) }
+        try {
+            runBlocking {
+                store.setCustomThemes {
+                    it.save(null, CustomTheme(dark = ThemeColors(background = 0, text = 0)))
+                }
+            }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                assertEquals(SessionResult.RESULT_SUCCESS, play(first).resultCode)
+                val robot = AccessibilityRobot()
+                robot.click(context.getString(R.string.settings))
+                robot.click(context.getString(R.string.appearance))
+                robot.reach(context.getString(R.string.custom_theme_contrast_warning))
+                val before = awaitSnapshot { it.phase == PlaybackPhase.PLAYING && (it.positionMs ?: 0) > 0 }
+                robot.click(context.getString(R.string.custom_theme_default))
+                runBlocking { withTimeout(5_000) { store.appearanceData.first { it.second?.let { saved -> saved.selected == null } == true } } }
+                robot.gone(context.getString(R.string.custom_theme_contrast_warning))
+
+                val after = awaitSnapshot { (it.positionMs ?: 0) > before.positionMs!! }
+                assertEquals(PlaybackPhase.PLAYING, after.phase)
+                assertEquals(first.entryId, after.currentEntryId)
+                assertEquals(PlaybackQueueRef(queueId, 1), after.queue)
+                assertEquals(before.queue, after.queue)
+                assertSessionAgrees()
+            }
+        } finally {
+            runBlocking { store.setCustomThemes { previous } }
+        }
     }
 
     private fun entry(name: String) = QueueEntry(QueueEntryId("$run-$name"), VariantId("$run-$name"))

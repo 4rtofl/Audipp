@@ -22,6 +22,9 @@ import com.audipp.data.db.SourceEntity
 import com.audipp.data.db.TrackEntity
 import com.audipp.data.db.VariantEntity
 import com.audipp.data.db.libraryDatabase
+import com.audipp.data.preferences.CustomTheme
+import com.audipp.data.preferences.ThemeColors
+import com.audipp.data.preferences.preferenceStore
 import com.audipp.domain.model.Availability
 import com.audipp.domain.model.ErrorDomain
 import com.audipp.domain.model.PlaybackPhase
@@ -31,6 +34,8 @@ import com.audipp.domain.model.QueueEntry
 import com.audipp.domain.model.QueueEntryId
 import com.audipp.domain.model.SourceKind
 import com.audipp.domain.model.VariantId
+import com.audipp.ui.settings.ThemeSettingsController
+import com.audipp.ui.theme.resolveThemePalette
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 import java.nio.ByteBuffer
@@ -41,12 +46,17 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -117,6 +127,44 @@ class PlaybackQueueServiceTest {
         advanceUntil { snapshot().phase == PlaybackPhase.IDLE }
         assertNull(snapshot().currentEntryId)
         assertEquals(0, rawPlayer.mediaItemCount)
+        assertEquals(listOf("a", "b"), opened.distinct())
+    }
+
+    @Test
+    fun カスタムテーマの適用と既定復帰でも再生セッションとキューを保つ() {
+        seedQueue(mapOf(a to 5_000, b to 1_000))
+        assertEquals(SessionResult.RESULT_SUCCESS, await(play(a, 1)).resultCode)
+        advanceUntil { snapshot().phase == PlaybackPhase.PLAYING && (snapshot().positionMs ?: 0) > 0 }
+        val before = snapshot()
+        val player = rawPlayer
+        val session = service.onGetSession(ownApp())
+        val settings = ThemeSettingsController(service.preferenceStore)
+
+        runBlocking {
+            val observer = launch { settings.observe() }
+            try {
+                withTimeout(5_000) {
+                    settings.state.first { it.theme != null }
+                    val custom = CustomTheme(dark = ThemeColors(accent = 0xbbffaa))
+                    settings.changeCustomThemes { it.save(null, custom) }
+                    val active = settings.customThemes.filterNotNull().first { it.active == custom }.active
+                    assertFalse(resolveThemePalette(true, active?.dark).contrastWarning)
+                    settings.changeCustomThemes { it.select(null) }
+                    settings.customThemes.filterNotNull().first { it.selected == null }
+                }
+            } finally {
+                observer.cancelAndJoin()
+            }
+        }
+
+        advanceUntil { (snapshot().positionMs ?: 0) > before.positionMs!! }
+        assertEquals(PlaybackPhase.PLAYING, snapshot().phase)
+        assertEquals(a.entryId, snapshot().currentEntryId)
+        assertEquals(before.queue, snapshot().queue)
+        assertEquals(before.executionPlan?.transitionId, snapshot().executionPlan?.transitionId)
+        assertSame(player, rawPlayer)
+        assertSame(session, service.onGetSession(ownApp()))
+        advanceUntil { snapshot().currentEntryId == b.entryId && snapshot().phase == PlaybackPhase.PLAYING }
         assertEquals(listOf("a", "b"), opened.distinct())
     }
 
@@ -575,12 +623,14 @@ class PlaybackQueueServiceTest {
         return gate
     }
 
+    private fun ownApp() = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+        "com.audipp", Process.myPid(), Process.myUid(), 0, 0, true, Bundle.EMPTY, true,
+    )
+
     private fun startService() {
         lifecycle = Robolectric.buildService(PlaybackService::class.java).create()
         service = lifecycle.get()
-        val info = MediaSession.ControllerInfo.createTestOnlyControllerInfo("com.audipp", Process.myPid(),
-            Process.myUid(), 0, 0, true, Bundle.EMPTY, true)
-        controller = await(MediaController.Builder(service, service.onGetSession(info)!!.token).buildAsync())
+        controller = await(MediaController.Builder(service, service.onGetSession(ownApp())!!.token).buildAsync())
         controllers += controller
     }
 

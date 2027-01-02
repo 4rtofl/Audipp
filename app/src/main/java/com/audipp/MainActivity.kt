@@ -26,10 +26,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audipp.data.db.LibraryField
 import com.audipp.data.db.LibraryGroup
 import com.audipp.data.db.LibraryItem
+import com.audipp.data.local.Artwork
 import com.audipp.data.local.SafLibrary
 import com.audipp.data.preferences.PreferenceOperation
 import com.audipp.data.preferences.preferenceStore
 import com.audipp.domain.model.ThemeMode
+import com.audipp.domain.model.VariantId
 import com.audipp.playback.PlaybackConnection
 import com.audipp.ui.AudippApp
 import com.audipp.ui.formatAndroidVersion
@@ -37,11 +39,15 @@ import com.audipp.ui.library.LibraryActions
 import com.audipp.ui.library.LibraryBrowse
 import com.audipp.ui.library.LibraryUi
 import com.audipp.ui.library.LibraryView
+import com.audipp.ui.navigation.NavigationPlaybackState
 import com.audipp.ui.navigation.NavigationViewModel
+import com.audipp.ui.settings.CustomThemeSettings
 import com.audipp.ui.settings.ThemeSettingsController
 import com.audipp.ui.theme.AudippDarkColors
 import com.audipp.ui.theme.AudippTheme
 import com.audipp.ui.theme.isDark
+import com.audipp.ui.theme.rememberArtworkAccent
+import com.audipp.ui.theme.resolveThemePalette
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -103,6 +109,7 @@ class MainActivity : ComponentActivity() {
             val acceptedEntry by navigation.acceptedEntry.collectAsStateWithLifecycle()
             val controller = remember { ThemeSettingsController(applicationContext.preferenceStore) }
             val state by controller.state.collectAsState()
+            val customThemes by controller.customThemes.collectAsState()
             val scope = rememberCoroutineScope()
             var readAttempt by remember { mutableIntStateOf(0) }
             LaunchedEffect(controller, readAttempt) { controller.observe() }
@@ -111,7 +118,13 @@ class MainActivity : ComponentActivity() {
             SideEffect {
                 updateSystemBars(dark)
             }
-            AudippTheme(mode = mode) {
+            val loadArtwork: suspend (VariantId, Int) -> Artwork = remember {
+                { id, edge -> (application as AudippApplication).artworkProvider.load(id.value, edge) }
+            }
+            val artwork = rememberArtworkAccent((playback as? NavigationPlaybackState.Current)?.variantId, loadArtwork)
+            val tokens = customThemes?.active?.let { if (dark) it.dark else it.light }
+            val colors = remember(dark, tokens, artwork) { resolveThemePalette(dark, tokens, artwork).colors }
+            AudippTheme(colors) {
                 AudippApp(
                     androidVersion = formatAndroidVersion(Build.VERSION.RELEASE, Build.VERSION.SDK_INT),
                     themeState = state,
@@ -126,20 +139,25 @@ class MainActivity : ComponentActivity() {
                     onTheme = { scope.launch { controller.select(it) } },
                     onRetryTheme = {
                         if (state.failure == PreferenceOperation.READ) readAttempt++
-                        else state.failedTheme?.let { scope.launch { controller.select(it) } }
+                        else scope.launch { controller.retryWrite() }
                     },
                     onRetrySources = navigation::retrySources,
                     onRetryPlayback = navigation::retryPlayback,
                     onTogglePlayback = navigation::togglePlayback,
                     onConfirmOutput = navigation::confirmOutput,
                     onSeek = navigation::seek,
-                    loadArtwork = { variantId, edgePx ->
-                        (application as AudippApplication).artworkProvider.load(variantId.value, edgePx)
-                    },
+                    loadArtwork = loadArtwork,
                     openNowPlaying = openNowPlaying,
                     onOpenNowPlayingHandled = { openNowPlaying = false },
                     library = LibraryUi(browse, songs, groups, selection, lastScan, acceptedEntry),
                     libraryActions = libraryActions,
+                    customThemeSettings = {
+                        CustomThemeSettings(
+                            customThemes,
+                            enabled = state.theme != null && !state.saving && state.failure != PreferenceOperation.READ,
+                            onChange = { change -> scope.launch { controller.changeCustomThemes(change) } },
+                        )
+                    },
                 )
             }
         }

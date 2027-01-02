@@ -4602,5 +4602,94 @@
     "reason": "2026-12-02、実機、TalkBack、英語表示と文字拡大の目視、API 23 は未実施。",
     "evidence": [],
     "limitations": "診断プレビュー（#126）と未実装機能の同意は今回の範囲外。"
+  },
+  {
+    "case_id": "issue-88-artwork-host-initial-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-04"
+    ],
+    "test_ids": [
+      "TEST-THEME-01"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "BLOCKED",
+    "execution": "UNESTABLISHED",
+    "permission": "NOT_REQUIRED",
+    "reason": "対象試験の初回実行では、読み取り専用のホームに Robolectric がロックを作成できず、ArtworkProviderTest は実行不成立だった。",
+    "evidence": [
+      "docs/contracts/theme-v1.md"
+    ],
+    "limitations": "記載のコミットに Issue #88 の作業差分を適用したツリー。後続の再実行結果は別ケースに記録。"
+  },
+  {
+    "case_id": "issue-88-theme-host-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-03",
+      "FR-UI-04"
+    ],
+    "test_ids": [
+      "TEST-THEME-01",
+      "TEST-UI-01"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "対象試験28件が成功。Dark/Light と5種類の画像入力、明示色の優先、コントラスト警告と既定復帰、版付き保存と拒否・取消・再試行、画像表示許可の回帰を検査した。ホストの Service 試験でテーマ適用・既定復帰後の再生位置の進行とキューの次曲への遷移を確認した。指定の Debug ビルド・全単体試験・Lint は成功。単体試験636件、失敗0件、スキップ1件。",
+    "evidence": [
+      "docs/contracts/theme-v1.md",
+      "app/src/test/java/com/audipp/ui/theme/ThemePaletteTest.kt",
+      "app/src/test/java/com/audipp/ui/settings/ThemeSettingsControllerTest.kt",
+      "app/src/test/java/com/audipp/data/local/ArtworkProviderTest.kt",
+      "app/src/test/java/com/audipp/playback/PlaybackQueueServiceTest.kt"
+    ],
+    "limitations": "記載のコミットは作業開始時の HEAD。検証対象には Issue #88 の作業差分を含む。端末の画面・音声は実機未確認。"
+  },
+  {
+    "case_id": "issue-88-theme-device-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-03",
+      "FR-UI-04"
+    ],
+    "test_ids": [
+      "TEST-THEME-01",
+      "TEST-UI-01"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "指定により ADB、エミュレーター、実機を使わず、API 23/36 の計装試験を実行していない。",
+    "evidence": [
+      "app/src/androidTest/java/com/audipp/playback/QueuePlaybackDeviceTest.kt",
+      "app/src/androidTest/java/com/audipp/ui/nowplaying/NowPlayingUiTest.kt"
+    ],
+    "limitations": "実機未確認。設定画面からの既定復帰、古い画像結果の破棄、端末での音声無中断、TalkBack と OS の低減モーション設定下の表示は未確認。"
+  },
+  {
+    "case_id": "issue-88-theme-review-host-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-03",
+      "FR-UI-04"
+    ],
+    "test_ids": [
+      "TEST-THEME-01",
+      "TEST-UI-01"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "レビュー修正後の対象試験32件と計装試験 APK の組み立てが成功。不正・未知版データの保持と明示操作による復旧、モードの独立した読み書き、ジャケットに左右されない警告と退避、RGB 入力の境界を検査した。指定の Debug ビルド・全単体試験・Lint は成功。単体試験638件、失敗0件、スキップ1件。Lint はエラー0件、警告6件。",
+    "evidence": [
+      "docs/contracts/theme-v1.md",
+      "app/src/test/java/com/audipp/ui/settings/ThemeSettingsControllerTest.kt",
+      "app/src/test/java/com/audipp/ui/theme/ThemePaletteTest.kt"
+    ],
+    "limitations": "記載のコミットは起点の HEAD。検証対象には Issue #88 のレビュー修正を含む。API 23/36 の計装試験は未実施。TalkBack、入力エラー表示と実機音声は実機未確認。"
   }
 ]

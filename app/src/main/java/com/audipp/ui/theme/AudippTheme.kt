@@ -73,8 +73,13 @@ fun AudippTheme(
     systemDark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
+    AudippTheme(if (mode.isDark(systemDark)) AudippDarkColors else AudippLightColors, content)
+}
+
+@Composable
+internal fun AudippTheme(colors: ColorScheme, content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (mode.isDark(systemDark)) AudippDarkColors else AudippLightColors,
+        colorScheme = colors,
         typography = AudippTypography,
         content = content,
     )

@@ -226,4 +226,21 @@
     <string name="settings_data_media_body">Audipp provides playback state and information about the current item to the Android media session for media notifications and playback controls. Controllers that Android considers trusted can connect to the session.</string>
     <string name="settings_licenses_empty">No dependency license information is available. Use Back to return to settings.</string>
     <string name="settings_licenses_failed">Could not read the dependency license list. Select Retry to load it again.</string>
+    <string name="custom_theme_title">Custom themes</string>
+    <string name="custom_theme_default">Restore default colors</string>
+    <string name="custom_theme_number">Theme %1$d</string>
+    <string name="custom_theme_create">Create theme</string>
+    <string name="custom_theme_edit">Edit selected theme</string>
+    <string name="custom_theme_delete">Delete selected theme</string>
+    <string name="custom_theme_delete_confirm">Delete Theme %1$d? Default colors will be restored.</string>
+    <string name="custom_theme_cancel">Cancel</string>
+    <string name="custom_theme_save">Save theme</string>
+    <string name="custom_theme_accent">Accent color</string>
+    <string name="custom_theme_background">Background color</string>
+    <string name="custom_theme_text">Text color</string>
+    <string name="custom_theme_rgb_hint">Enter six hexadecimal digits (e.g. 265E9A) or leave a color blank to use automatic colors.</string>
+    <string name="custom_theme_contrast_warning">Some colors are hard to read. Audipp uses default colors for the affected mode. Change the colors or select Restore default colors.</string>
+    <string name="custom_theme_mode_color">%1$s: %2$s</string>
+    <string name="custom_theme_rgb_error">Enter six hexadecimal digits (e.g. 265E9A).</string>
+    <string name="custom_theme_unreadable">Saved custom themes could not be read. Restoring default colors or saving a new theme replaces the unreadable settings.</string>
 </resources>

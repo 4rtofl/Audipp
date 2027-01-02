@@ -226,4 +226,21 @@
     <string name="settings_license_entry" translatable="false">%1$s\n%2$s</string>
     <string name="settings_licenses_empty">表示できる依存ライブラリのライセンス情報がありません。「戻る」で設定に戻れます。</string>
     <string name="settings_licenses_failed">依存ライブラリのライセンス一覧を読み込めませんでした。「再試行」で読み込み直せます。</string>
+    <string name="custom_theme_title">カスタムテーマ</string>
+    <string name="custom_theme_default">既定の配色に戻す</string>
+    <string name="custom_theme_number">テーマ %1$d</string>
+    <string name="custom_theme_create">テーマを作成</string>
+    <string name="custom_theme_edit">選択中のテーマを編集</string>
+    <string name="custom_theme_delete">選択中のテーマを削除</string>
+    <string name="custom_theme_delete_confirm">テーマ %1$d を削除しますか？ 既定の配色に戻ります。</string>
+    <string name="custom_theme_cancel">キャンセル</string>
+    <string name="custom_theme_save">テーマを保存</string>
+    <string name="custom_theme_accent">アクセント色</string>
+    <string name="custom_theme_background">背景色</string>
+    <string name="custom_theme_text">文字色</string>
+    <string name="custom_theme_rgb_hint">色は16進数6桁（例 265E9A）で入力します。空欄の色は自動で決まります。</string>
+    <string name="custom_theme_contrast_warning">読みづらい色の組み合わせがあります。該当するモードは既定の配色で表示します。色を変更するか「既定の配色に戻す」を選んでください。</string>
+    <string name="custom_theme_mode_color">%1$sの%2$s</string>
+    <string name="custom_theme_rgb_error">色は16進数6桁で入力してください（例 265E9A）。</string>
+    <string name="custom_theme_unreadable">保存したカスタムテーマを読み込めませんでした。既定の配色に戻すか、新しいテーマを保存すると、読み込めなかった設定を置き換えます。</string>
 </resources>

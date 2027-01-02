@@ -135,6 +135,7 @@ internal fun AudippApp(
     onOpenNowPlayingHandled: () -> Unit,
     library: LibraryUi = LibraryUi(),
     libraryActions: LibraryActions = object : LibraryActions {},
+    customThemeSettings: @Composable () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(NavigationTab.HOME) }
     var page by rememberSaveable { mutableStateOf<NavigationPage?>(null) }
@@ -263,7 +264,10 @@ internal fun AudippApp(
                                     }
                                     when (currentPage) {
                                         NavigationPage.SETTINGS -> SettingsContent(androidVersion) { page = it }
-                                        NavigationPage.APPEARANCE -> ThemeSettingsScreen(themeState, onTheme, onRetryTheme)
+                                        NavigationPage.APPEARANCE -> {
+                                            ThemeSettingsScreen(themeState, onTheme, onRetryTheme)
+                                            customThemeSettings()
+                                        }
                                         NavigationPage.HELP -> HelpContent()
                                         NavigationPage.DATA_HANDLING -> DataHandlingContent()
                                         NavigationPage.QUEUE -> QueueContent(playback)

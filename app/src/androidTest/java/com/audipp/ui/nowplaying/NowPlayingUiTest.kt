@@ -7,9 +7,11 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -44,8 +46,12 @@ import com.audipp.ui.navigation.PlaybackControl
 import com.audipp.ui.navigation.RecentPlays
 import com.audipp.ui.settings.ThemeSettingsState
 import com.audipp.ui.theme.AudippTheme
+import com.audipp.ui.theme.rememberArtworkAccent
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.junit.Assume
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -236,6 +242,56 @@ class NowPlayingUiTest {
         instrumentation.runOnMainSync { state.value = paused.copy(variantId = VariantId("next")) }
         robot.gone(text.getString(R.string.artwork_expired))
         robot.await(text.getString(R.string.now_playing_artwork)) { it.contentDescription?.toString() == text.getString(R.string.now_playing_artwork) }
+    }
+
+    @Test
+    fun 曲を切り替えた後に古いジャケット色を反映しない() = launched { scenario ->
+        val previous = VariantId("old")
+        val next = VariantId("new")
+        val variant = mutableStateOf(previous)
+        val oldStarted = CompletableDeferred<Unit>()
+        val oldReleased = CompletableDeferred<Unit>()
+        val oldReturned = CompletableDeferred<Unit>()
+        val nextReleased = CompletableDeferred<Unit>()
+        val oldColor = 0xff123456.toInt()
+        val nextColor = 0xff654321.toInt()
+
+        scenario.onActivity { activity ->
+            activity.setContent {
+                val color = rememberArtworkAccent(variant.value) { id, _ ->
+                    val pixel = if (id == previous) {
+                        withContext(NonCancellable) {
+                            oldStarted.complete(Unit)
+                            oldReleased.await()
+                            oldReturned.complete(Unit)
+                            oldColor
+                        }
+                    } else {
+                        nextReleased.await()
+                        nextColor
+                    }
+                    Artwork.Image(
+                        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(pixel) },
+                        ArtworkOrigin.EMBEDDED,
+                    )
+                }
+                Text(color?.toArgb()?.toString() ?: "画像色なし")
+            }
+        }
+        try {
+            robot.waitUntil("前の曲の画像を要求する") { oldStarted.isCompleted }
+            instrumentation.runOnMainSync { variant.value = next }
+            nextReleased.complete(Unit)
+            robot.await(nextColor.toString())
+            oldReleased.complete(Unit)
+            robot.waitUntil("前の曲の画像要求が終了する") { oldReturned.isCompleted }
+            instrumentation.waitForIdleSync()
+            assertNotNull(robot.find(nextColor.toString()))
+            assertNull(robot.find(oldColor.toString()))
+        } finally {
+            oldReleased.complete(Unit)
+            nextReleased.complete(Unit)
+        }
     }
 
     @Test
