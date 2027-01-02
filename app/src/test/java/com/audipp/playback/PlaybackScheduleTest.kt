@@ -1,5 +1,6 @@
 package com.audipp.playback
 
+import com.audipp.data.db.LibraryItem
 import com.audipp.data.db.QueueRepeatMode
 import com.audipp.domain.model.Availability
 import com.audipp.domain.model.ExecutionMode
@@ -168,7 +169,7 @@ class PlaybackScheduleTest {
         var transition = TransitionId("unprepared")
         val engine = object : LocalPlaybackEngine {
             override fun prepare(entryId: QueueEntryId, transitionId: TransitionId,
-                document: SourceDescriptor.LocalDocument, startPositionMs: Long?) {
+                document: SourceDescriptor.LocalDocument, startPositionMs: Long?, waveItem: LibraryItem?) {
                 transition = transitionId
             }
             override fun reset() = Unit

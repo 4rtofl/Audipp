@@ -4602,5 +4602,63 @@
     "reason": "2026-12-02、実機、TalkBack、英語表示と文字拡大の目視、API 23 は未実施。",
     "evidence": [],
     "limitations": "診断プレビュー（#126）と未実装機能の同意は今回の範囲外。"
+  },
+  {
+    "case_id": "issue-228-wav-metadata-host-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-06"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "作業開始時のコミットに Issue #228 の差分を適用した作業ツリーで、指定の排他スクリプトを使い、キャッシュ済みの Robolectric SDK を指定して対象試験をオフラインで実行した。API 23 / 35 で計4件成功。キュー再生中の LIST/INFO 付き WAV でライブラリと同じ曲名・アーティストがセッションの Player と Controller に届くこと、タグなし WAV の曲名が空のままで、MP4 の曲名がファイルタグから取得されることを確認した。続けて --offline :app:assembleDebug :app:testDebugUnitTest :app:lintDebug が成功した。全単体試験627件、失敗0件、スキップ1件。Lint はエラー0件、警告6件。",
+    "evidence": [
+      "app/src/test/java/com/audipp/playback/PlaybackServiceTest.kt",
+      "docs/contracts/now-playing-v1.md"
+    ],
+    "limitations": "ホストでのセッションメタデータの検証に限る。合成した 16 bit PCM WAV と、走査結果を再現した DB 行を使用した。画面とシステム通知の描画は実機未確認。"
+  },
+  {
+    "case_id": "issue-228-wav-metadata-galaxy-s25-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-06"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "Issue #228 の修正後、Galaxy S25（Android 16）で 24 bit WAV を再生して Now Playing・ミニプレイヤー・通知を照合する試験は未実施。",
+    "evidence": [],
+    "limitations": "再現に使われた 24 bit WAV の修正後の表示は実機未確認。"
+  },
+  {
+    "case_id": "issue-228-wav-metadata-review-host-2026-12-02",
+    "requirement_ids": [
+      "FR-UI-06"
+    ],
+    "test_ids": [
+      "TEST-UI-01"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "作業開始時のコミットにレビュー修正を含む Issue #228 の差分を適用した作業ツリーで、指定の排他スクリプトからキャッシュ済み SDK を使って対象試験をオフラインで実行した。PlaybackServiceTest は API 23 / 35 で計10件、SafScanMigrationTest は API 35 で2件成功。v4 からの移行でコンテナが空のまま旧タグが残ること、旧走査相当の WAV の曲名・アーティスト、ライブラリ行なし・曲 ID 不一致・曲名 NULL の各ケース、同じ audio/raw を持つ MP4 のファイルタグ由来の曲名とアーティストの欠損を確認した。最終検証の --offline :app:assembleDebug :app:testDebugUnitTest :app:lintDebug が成功した。全単体試験633件、失敗0件、スキップ1件。Lint はエラー0件、警告7件で、今回の Uri.parse に対する UseKtx 警告1件を含む。",
+    "evidence": [
+      "app/src/test/java/com/audipp/data/db/SafScanMigrationTest.kt",
+      "app/src/test/java/com/audipp/playback/PlaybackServiceTest.kt",
+      "docs/contracts/now-playing-v1.md"
+    ],
+    "limitations": "移行した DB の表示用の値と、旧走査相当の DB 行を使った再生時のメタデータをホストで確認した。Galaxy S25 での 24 bit WAV と各画面・通知の表示は実機未確認。"
   }
 ]

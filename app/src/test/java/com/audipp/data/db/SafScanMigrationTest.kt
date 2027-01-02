@@ -56,14 +56,15 @@ class SafScanMigrationTest {
     }
 
     @Test
-    fun migratesV4WithoutDroppingPlaylistsQueuesOrScanState() = runBlocking {
+    fun `v4から移行しても旧タグとプレイリストとキューと走査状態を保持する`() = runBlocking {
         val name = "saf-scan-migration-v4.db"
         context.createLibraryDatabaseFromSchema(name, version = 4) { old ->
             old.execSQL(
                 "INSERT INTO sources (source_id, kind, availability, updated_at) VALUES ('source', 'LOCAL', 'PLAYABLE', 1)",
             )
-            old.execSQL("INSERT INTO tracks (track_id) VALUES ('track')")
-            old.execSQL("INSERT INTO track_variants (variant_id, track_id, source_id, bit_depth) VALUES ('variant', 'track', 'source', 24)")
+            old.execSQL("INSERT INTO tracks (track_id, title, artist_display) VALUES ('track', 'Legacy title', 'Legacy artist')")
+            old.execSQL("INSERT INTO track_variants (variant_id, track_id, source_id, codec, bit_depth) " +
+                "VALUES ('variant', 'track', 'source', 'audio/raw', 24)")
             old.execSQL("INSERT INTO local_scan_roots (root_id, tree_uri, scan_id, last_scan_status) " +
                 "VALUES ('root', 'content://fixture/tree/root', 'scan', 'COMPLETE')")
             old.execSQL("INSERT INTO local_scan_sources (source_id, root_id, last_seen_scan_id) VALUES ('source', 'root', 'scan')")
@@ -97,6 +98,10 @@ class SafScanMigrationTest {
             val variant = requireNotNull(upgraded.libraryDao().variant("variant"))
             assertEquals(24, variant.bitDepth)
             assertNull(variant.localMetadata)
+            val item = requireNotNull(upgraded.libraryQueryDao().item("variant"))
+            assertEquals("audio/raw", item.format)
+            assertEquals("Legacy title", item.title)
+            assertEquals("Legacy artist", item.artist)
             val scans = upgraded.safScanDao()
             assertEquals(listOf("root"), scans.roots())
             assertEquals("scan", scans.currentScanId("root"))

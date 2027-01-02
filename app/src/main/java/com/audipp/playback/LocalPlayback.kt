@@ -4,6 +4,7 @@ import com.audipp.audio.pcm.NativePcmProcessor
 import com.audipp.audio.pcm.PcmFormat
 import com.audipp.audio.pcm.PcmOpenResult
 import com.audipp.audio.pcm.PcmTransform
+import com.audipp.data.db.LibraryItem
 import com.audipp.data.db.QueueRepeatMode
 import com.audipp.domain.model.Availability
 import com.audipp.domain.model.ErrorDomain
@@ -41,7 +42,7 @@ import kotlinx.coroutines.withContext
 
 internal interface LocalPlaybackEngine {
     fun prepare(entryId: QueueEntryId, transitionId: TransitionId, document: SourceDescriptor.LocalDocument,
-        startPositionMs: Long?)
+        startPositionMs: Long?, waveItem: LibraryItem?)
     fun reset()
 }
 
@@ -53,6 +54,7 @@ internal class LocalPlayback(
     access: suspend (String) -> Availability,
     timeoutMs: Long = 10_000,
     private val history: PlaybackHistoryRecorder? = null,
+    private val readWaveItem: suspend (TrackVariant, SourceDescriptor.LocalDocument) -> LibraryItem? = { _, _ -> null },
 ) {
     private var context = ResolutionContext(
         PlaybackTarget("android-standard", TargetKind.DEVICE), 0, newTransition(),
@@ -94,18 +96,19 @@ internal class LocalPlayback(
                     is SourceResolution.Unavailable -> result.reason
                     is SourceResolution.Resolved -> resolver.rejectionFor(result)
                 }
+                val descriptor = (result as? SourceResolution.Resolved.Playback)?.descriptor
+                    as? SourceDescriptor.LocalDocument
+                val waveItem = if (rejection == null && descriptor != null) readWaveItem(variant, descriptor) else null
                 currentCoroutineContext().ensureActive()
                 if (context.transitionId != transitionId) throw CancellationException("Superseded playback")
                 if (context.routeRevision != attempt.routeRevision) return@repeat
                 rejection?.let { return fail(it.toPlaybackError()) }
-                result as SourceResolution.Resolved.Playback
-                val descriptor = result.descriptor as? SourceDescriptor.LocalDocument
-                    ?: return fail(ResolutionFailure.INVALID_DESCRIPTOR.toPlaybackError())
+                if (descriptor == null) return fail(ResolutionFailure.INVALID_DESCRIPTOR.toPlaybackError())
                 // The grant may have been revoked after resolution; the engine also opens under OS checks.
                 selectedVariant = variant
                 publish(snapshot.value.copy(phase = PlaybackPhase.BUFFERING,
                     effectiveSource = result.plan.source, executionPlan = result.plan))
-                engine.prepare(entryId, attempt.transitionId, descriptor, startPositionMs)
+                engine.prepare(entryId, attempt.transitionId, descriptor, startPositionMs, waveItem)
                 return null
             }
             return fail(playbackError(ErrorDomain.AUDIO_ROUTE, "ROUTE_CHANGED_DURING_RESOLUTION",

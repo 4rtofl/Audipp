@@ -12,6 +12,7 @@ import com.audipp.domain.model.TrackId
 import com.audipp.domain.model.TrackVariant
 import com.audipp.domain.model.TransitionId
 import com.audipp.domain.model.VariantId
+import com.audipp.data.db.LibraryItem
 import com.audipp.playback.LocalPlayback
 import com.audipp.playback.LocalPlaybackEngine
 import com.audipp.playback.source.SourceDescriptor
@@ -176,7 +177,7 @@ class NativePcmProcessorTest {
         var accessAllowed = true
         val playback = LocalPlayback(object : LocalPlaybackEngine {
             override fun prepare(entryId: QueueEntryId, transitionId: TransitionId,
-                document: SourceDescriptor.LocalDocument, startPositionMs: Long?) = Unit
+                document: SourceDescriptor.LocalDocument, startPositionMs: Long?, waveItem: LibraryItem?) = Unit
             override fun reset() = Unit
         }, {
             if (!accessAllowed) throw SecurityException("test document grant revoked")

@@ -6,6 +6,7 @@ import com.audipp.audio.pcm.PcmFormat
 import com.audipp.audio.pcm.PcmOpenResult
 import com.audipp.audio.pcm.PcmSample
 import com.audipp.audio.pcm.PcmTransform
+import com.audipp.data.db.LibraryItem
 import com.audipp.domain.model.*
 import com.audipp.playback.source.SourceDescriptor
 import java.io.IOException
@@ -43,7 +44,7 @@ class LocalPlaybackTest {
         var active = false
         var failure: RuntimeException? = null
         override fun prepare(entryId: QueueEntryId, transitionId: TransitionId,
-            document: SourceDescriptor.LocalDocument, startPositionMs: Long?) {
+            document: SourceDescriptor.LocalDocument, startPositionMs: Long?, waveItem: LibraryItem?) {
             failure?.let { throw it }
             active = true
             prepared += entryId

@@ -31,7 +31,14 @@ import com.audipp.audio.route.OutputConfirmation
 import com.audipp.audio.route.OutputRouteMonitor
 import com.audipp.audio.route.OutputSafetyState
 import com.audipp.audio.route.ProfileApplication
+import com.audipp.data.db.LibraryBatch
 import com.audipp.data.db.LibraryDatabase
+import com.audipp.data.db.QueueEditResult
+import com.audipp.data.db.SourceEntity
+import com.audipp.data.db.TrackEntity
+import com.audipp.data.db.VariantEntity
+import com.audipp.data.db.VariantLocalMetadata
+import com.audipp.data.db.libraryDatabase
 import com.audipp.data.device.DeviceProfileStore
 import com.audipp.domain.device.AudioPreset
 import com.audipp.domain.device.DeviceProfile
@@ -718,7 +725,97 @@ class PlaybackServiceTest {
 
     @Test
     @Config(shadows = [ClockedAudioTrack::class])
-    fun sessionTitleComesFromTheFileTagAndIsNeverTheAppName() {
+    fun `タグ付きWAVのライブラリ曲名とアーティストを再生中のセッションに渡す`() {
+        val info = ByteBuffer.allocate(50).order(ByteOrder.LITTLE_ENDIAN)
+            .put("LIST".toByteArray()).putInt(42).put("INFOINAM".toByteArray())
+            .putInt(10).put("WAV title\u0000".toByteArray()).put("IART".toByteArray())
+            .putInt(12).put("WAV artist!\u0000".toByteArray()).array()
+        val audio = registerWav(info = info)
+        val database = service.libraryDatabase
+        val queueId = "wav-queue"
+        val entry = QueueEntry(QueueEntryId("wav-entry"), audio.variantId)
+        val item = runBlocking {
+            // SAF 走査で LIST/INFO から保存された値を再現する。
+            database.saveLibraryItem(audio, VariantLocalMetadata(
+                container = "WAVE", title = "WAV title", artist = "WAV artist!",
+            ))
+            val queues = database.queueDao()
+            queues.create(queueId, null, 1)
+            assertEquals(QueueEditResult.Updated(1), queues.replaceEntries(queueId, 0, listOf(entry), 2))
+            requireNotNull(database.libraryQueryDao().item(audio.variantId.value))
+        }
+        val session = service.onGetSession(ownApp)!!
+        val controller = connect(session.token)
+        assertEquals(SessionResult.RESULT_SUCCESS,
+            await(PlaybackConnection.playQueue(controller, queueId, entry.entryId, 1)).resultCode)
+        advancePlaybackUntil { PlaybackConnection.snapshot(controller.sessionExtras)?.phase == PlaybackPhase.PLAYING }
+
+        assertEquals(requireNotNull(item.title), controller.mediaMetadata.title)
+        assertEquals(requireNotNull(item.artist), controller.mediaMetadata.artist)
+        assertEquals(item.title, session.player.mediaMetadata.title)
+        assertEquals(item.artist, session.player.mediaMetadata.artist)
+    }
+
+    @Test
+    @Config(shadows = [ClockedAudioTrack::class])
+    fun `旧走査で形式がaudio rawのWAVにもライブラリの曲名とアーティストが出る`() {
+        val audio = registerWav().copy(format = com.audipp.domain.model.AudioFormat("audio/raw"))
+        runBlocking {
+            service.libraryDatabase.saveLibraryItem(audio, track = TrackEntity(
+                audio.trackId.value, title = "Legacy title", artistDisplay = "Legacy artist",
+            ))
+        }
+        val session = service.onGetSession(ownApp)!!
+        val controller = connect(session.token)
+        playAndPause(controller, audio)
+
+        assertEquals("Legacy title", session.player.mediaMetadata.title)
+        assertEquals("Legacy artist", session.player.mediaMetadata.artist)
+        assertEquals("Legacy title", controller.mediaMetadata.title)
+        assertEquals("Legacy artist", controller.mediaMetadata.artist)
+    }
+
+    @Test
+    @Config(shadows = [ClockedAudioTrack::class])
+    fun `曲IDが異なるWAVにライブラリの曲名とアーティストを付けない`() {
+        val audio = registerWav()
+        runBlocking {
+            service.libraryDatabase.saveLibraryItem(audio, VariantLocalMetadata(
+                container = "WAVE", title = "Other title", artist = "Other artist",
+            ))
+        }
+        val session = service.onGetSession(ownApp)!!
+        val controller = connect(session.token)
+        playAndPause(controller, audio.copy(trackId = TrackId("other-track")))
+
+        assertNull(session.player.mediaMetadata.title)
+        assertNull(session.player.mediaMetadata.artist)
+        assertNull(controller.mediaMetadata.title)
+        assertNull(controller.mediaMetadata.artist)
+    }
+
+    @Test
+    @Config(shadows = [ClockedAudioTrack::class])
+    fun `ライブラリ行に曲名がないWAVはアーティストだけを渡す`() {
+        val audio = registerWav()
+        runBlocking {
+            service.libraryDatabase.saveLibraryItem(audio, VariantLocalMetadata(
+                container = "WAVE", artist = "WAV artist",
+            ))
+        }
+        val session = service.onGetSession(ownApp)!!
+        val controller = connect(session.token)
+        playAndPause(controller, audio)
+
+        assertNull(session.player.mediaMetadata.title)
+        assertEquals("WAV artist", session.player.mediaMetadata.artist)
+        assertNull(controller.mediaMetadata.title)
+        assertEquals("WAV artist", controller.mediaMetadata.artist)
+    }
+
+    @Test
+    @Config(shadows = [ClockedAudioTrack::class])
+    fun `ライブラリ行がないWAVに曲名は付かずMP4にはファイルタグの曲名が出る`() {
         val session = service.onGetSession(ownApp)!!
         val controller = connect(session.token)
         startWav(controller)
@@ -736,12 +833,20 @@ class PlaybackServiceTest {
             override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
                 ParcelFileDescriptor.open(tagged, ParcelFileDescriptor.MODE_READ_ONLY)
         })
-        val audio = variant().copy(source = variant().source.copy(localDocumentUri = "content://tagged/song"))
-        assertEquals(SessionResult.RESULT_SUCCESS,
-            await(PlaybackConnection.playLocal(controller, QueueEntryId("tagged"), audio)).resultCode)
-        controller.pause()
+        val audio = variant().copy(
+            source = variant().source.copy(localDocumentUri = "content://tagged/song"),
+            format = com.audipp.domain.model.AudioFormat("audio/raw"),
+        )
+        runBlocking {
+            service.libraryDatabase.saveLibraryItem(audio, track = TrackEntity(
+                audio.trackId.value, title = "Stored title", artistDisplay = "Stored artist",
+            ))
+        }
+        playAndPause(controller, audio, QueueEntryId("tagged"))
         advancePlaybackUntil { controller.mediaMetadata.title?.toString() == "Fixture title" }
         assertEquals("Fixture title", session.player.mediaMetadata.title.toString())
+        assertNull(controller.mediaMetadata.artist)
+        assertNull(session.player.mediaMetadata.artist)
     }
 
     @Test
@@ -869,6 +974,15 @@ class PlaybackServiceTest {
         assertEquals(SessionResult.RESULT_SUCCESS, result.resultCode)
     }
 
+    private fun playAndPause(controller: MediaController, audio: TrackVariant, entry: QueueEntryId = QueueEntryId("entry")) {
+        assertEquals(SessionResult.RESULT_SUCCESS,
+            await(PlaybackConnection.playLocal(controller, entry, audio)).resultCode)
+        controller.pause()
+        advancePlaybackUntil {
+            PlaybackConnection.snapshot(controller.sessionExtras)?.phase == PlaybackPhase.PAUSED
+        }
+    }
+
     private fun setRoutedOutput(device: AudioDeviceInfo?) {
         ShadowAudioTrack.setRoutedDevice(device)
         ClockedAudioTrack.routedOutput = device
@@ -888,13 +1002,25 @@ class PlaybackServiceTest {
         return device
     }
 
-    private fun registerWav(beforeOpen: () -> Unit = {}): TrackVariant {
+    private suspend fun LibraryDatabase.saveLibraryItem(
+        variant: TrackVariant,
+        metadata: VariantLocalMetadata? = null,
+        track: TrackEntity = TrackEntity(variant.trackId.value),
+    ) {
+        libraryDao().save(LibraryBatch(
+            sources = listOf(SourceEntity.from(variant.source, updatedAt = 1)),
+            tracks = listOf(track),
+            variants = listOf(VariantEntity.from(variant).copy(localMetadata = metadata)),
+        ))
+    }
+
+    private fun registerWav(info: ByteArray = byteArrayOf(), beforeOpen: () -> Unit = {}): TrackVariant {
         val sampleRate = 8_000
         val pcmBytes = 4 * sampleRate * Short.SIZE_BYTES
-        val wav = ByteBuffer.allocate(44 + pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
-            .put("RIFF".toByteArray()).putInt(36 + pcmBytes).put("WAVEfmt ".toByteArray())
+        val wav = ByteBuffer.allocate(44 + info.size + pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
+            .put("RIFF".toByteArray()).putInt(36 + info.size + pcmBytes).put("WAVEfmt ".toByteArray())
             .putInt(16).putShort(1).putShort(1).putInt(sampleRate).putInt(sampleRate * Short.SIZE_BYTES)
-            .putShort(2).putShort(16).put("data".toByteArray()).putInt(pcmBytes).array()
+            .putShort(2).putShort(16).put(info).put("data".toByteArray()).putInt(pcmBytes).array()
         val file = File(service.cacheDir, "four-seconds.wav").apply { writeBytes(wav) }
         registerProvider("wav", object : DeniedProvider() {
             override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {

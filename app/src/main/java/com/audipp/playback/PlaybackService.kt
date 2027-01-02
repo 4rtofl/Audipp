@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.database.sqlite.SQLiteException
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -24,9 +25,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.ContentDataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.extractor.DefaultExtractorInput
+import androidx.media3.extractor.wav.WavExtractor
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -46,6 +50,7 @@ import com.audipp.data.db.LibraryItem
 import com.audipp.data.db.QueueDao
 import com.audipp.data.db.libraryDatabase
 import com.audipp.data.device.DeviceProfileStore
+import com.audipp.data.local.AudioContainer
 import com.audipp.data.preferences.providerPolicyStore
 import com.audipp.domain.device.OutputBackend
 import com.audipp.domain.model.ErrorDomain
@@ -67,6 +72,7 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import java.io.EOFException
 import java.io.FileDescriptor
 import java.io.PrintWriter
 import kotlinx.coroutines.CancellationException
@@ -141,13 +147,15 @@ class PlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setAudioOutputProvider(ObservedAudioOutputProvider(this, routeMonitor))
             .build()
-        historyJournal = PlaybackHistoryJournal(libraryDatabase, ProviderAccessGate(providerPolicyStore))
+        val database = libraryDatabase
+        historyJournal = PlaybackHistoryJournal(database, ProviderAccessGate(providerPolicyStore))
         playback = LocalPlayback(object : LocalPlaybackEngine {
             override fun prepare(entryId: QueueEntryId, transitionId: TransitionId,
-                document: SourceDescriptor.LocalDocument, startPositionMs: Long?) {
+                document: SourceDescriptor.LocalDocument, startPositionMs: Long?, waveItem: LibraryItem?) {
                 val item = MediaItem.Builder().setMediaId(entryId.value).setUri(document.uri)
                     .setTag(transitionId)
-                    .setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(false).setIsPlayable(true).build())
+                    .setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(false).setIsPlayable(true)
+                        .setTitle(waveItem?.title).setArtist(waveItem?.artist).build())
                     .build()
                 if (startPositionMs == null) player.setMediaItem(item) else player.setMediaItem(item, startPositionMs)
                 val mode = audioManager.mode
@@ -162,8 +170,29 @@ class PlaybackService : MediaLibraryService() {
                 player.clearMediaItems()
             }
         }, AndroidDocumentAccess(contentResolver)::check,
-            history = PlaybackHistoryRecorder(SystemClock::elapsedRealtime, write = historyJournal::enqueue))
-        val database = libraryDatabase
+            history = PlaybackHistoryRecorder(SystemClock::elapsedRealtime, write = historyJournal::enqueue),
+            readWaveItem = { variant, document ->
+                val item = database.libraryQueryDao().item(variant.variantId.value)
+                    ?.takeIf { it.trackId == variant.trackId.value }
+                // 旧走査が保存した audio/raw は PCM の MP4 にも使われる。
+                when {
+                    item == null -> null
+                    item.format == AudioContainer.WAVE.name -> item
+                    item.title == null && item.artist == null -> null
+                    item.format == null || item.format.startsWith("audio/") -> withContext(Dispatchers.IO) {
+                        val source = ContentDataSource(this@PlaybackService)
+                        try {
+                            val length = source.open(DataSpec(Uri.parse(document.uri)))
+                            item.takeIf { WavExtractor().sniff(DefaultExtractorInput(source, 0, length)) }
+                        } catch (_: EOFException) {
+                            null
+                        } finally {
+                            source.close()
+                        }
+                    }
+                    else -> null
+                }
+            })
         queues = database.queueDao()
         library = database.libraryDao()
         orchestrator = QueueOrchestrator(queues, library, playback.resolver)
