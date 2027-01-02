@@ -8,8 +8,8 @@ private const val UPNP_CONTROL_XML = "urn:schemas-upnp-org:control-1-0"
 internal class UpnpSoapResult(private val values: Map<String, String>) {
     operator fun get(name: String): String? = values[name]
 
-    fun embeddedXml(name: String): UpnpXml =
-        parseUpnpXml(values[name]?.toByteArray(Charsets.UTF_8) ?: invalidUpnpResponse())
+    fun embeddedXml(name: String, checkActive: () -> Unit = {}): UpnpXml =
+        parseUpnpXml(values[name]?.toByteArray(Charsets.UTF_8) ?: invalidUpnpResponse(), checkActive)
 
     override fun toString() = "UpnpSoapResult(redacted)"
 }
@@ -70,6 +70,9 @@ internal fun soapResponse(
         throw UpnpException(when (code) {
             "401" -> NetworkFailure.UNSUPPORTED
             "606" -> NetworkFailure.AUTH_REQUIRED
+            "701", "710" -> if (service.type == CONTENT_DIRECTORY && name == "Browse") {
+                NetworkFailure.MISSING
+            } else NetworkFailure.INVALID_RESPONSE
             else -> NetworkFailure.INVALID_RESPONSE
         })
     }

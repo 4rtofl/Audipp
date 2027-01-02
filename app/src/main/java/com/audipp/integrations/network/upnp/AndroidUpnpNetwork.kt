@@ -109,6 +109,25 @@ internal class AndroidUpnpNetwork(
             }
         }
 
+    override suspend fun readMedia(
+        peer: UpnpPeer,
+        uri: URI,
+        headers: (UpnpMediaHeaders) -> Unit,
+        consume: (ByteArray, Int) -> Boolean,
+    ): Long = cancellableUpnpIo({ Socket() }) { socket, active ->
+        requireNetwork()
+        if (!isLocal(peer.address)) throw UpnpException(NetworkFailure.OFFLINE)
+        val checked = peer.resolve(peer.location, uri.toString())
+        mapSocketErrors {
+            network.bindSocket(socket)
+            upnpMediaHttp(socket, peer, checked, headers) { bytes, count ->
+                if (!active()) throw kotlinx.coroutines.CancellationException()
+                requireNetwork()
+                consume(bytes, count)
+            }
+        }
+    }
+
     private fun requireNetwork() {
         rejection()?.let { throw UpnpException(it) }
     }

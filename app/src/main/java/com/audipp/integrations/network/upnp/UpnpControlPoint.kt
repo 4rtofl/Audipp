@@ -116,6 +116,17 @@ internal class UpnpControlPoint(
 
     fun isExpired(device: UpnpDevice): Boolean = device.expiresAt <= now()
 
+    suspend fun readMedia(
+        device: UpnpDevice,
+        uri: URI,
+        headers: (UpnpMediaHeaders) -> Unit,
+        consume: (ByteArray, Int) -> Boolean,
+    ): NetworkResult<Long> = call(null) {
+        checkCandidate(device.candidate, device.expiresAt)
+        val peer = device.candidate.peer
+        network.readMedia(peer, uri, headers, consume).also { checkLocal(peer) }
+    }
+
     private suspend fun readDescription(candidate: UpnpCandidate): UpnpDescription {
         val peer = candidate.peer
         return deviceDescription(readXml(peer, peer.location), peer, candidate)
@@ -138,7 +149,7 @@ internal class UpnpControlPoint(
         if (!network.isLocal(peer.address)) throw UpnpException(NetworkFailure.OFFLINE)
     }
 
-    private suspend fun <T> call(timeoutMs: Long, body: suspend () -> T): NetworkResult<T> =
+    private suspend fun <T> call(timeoutMs: Long?, body: suspend () -> T): NetworkResult<T> =
         calls.run(retrySafe = false, timeoutMs = timeoutMs, rejection = network::rejection) {
             try {
                 NetworkResult.Success(body())

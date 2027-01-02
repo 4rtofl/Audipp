@@ -13,9 +13,11 @@ internal const val MAX_UPNP_ITEMS = 1000
 // Compact markup can allocate far more heap as a tree than its wire size.
 private const val MAX_XML_ELEMENTS = 65_536
 
-internal class UpnpXml(val name: String, val namespace: String) {
+internal class UpnpXml(val name: String, val namespace: String, private val attributes: Map<String, String>) {
     val children = mutableListOf<UpnpXml>()
     val text = StringBuilder()
+
+    fun attribute(name: String): String? = attributes[name]
 
     fun elements(name: String, namespace: String = this.namespace): List<UpnpXml> =
         children.filter { it.name == name && it.namespace == namespace }
@@ -47,7 +49,13 @@ internal fun parseUpnpXml(bytes: ByteArray, checkActive: () -> Unit = {}): UpnpX
         override fun startElement(uri: String, localName: String, qName: String, attributes: Attributes) {
             checkActive()
             if (stack.size == 32 || ++elements > MAX_XML_ELEMENTS) throw SAXException()
-            val node = UpnpXml(localName, uri)
+            val node = UpnpXml(localName, uri, buildMap {
+                for (index in 0 until attributes.length) {
+                    if (attributes.getURI(index).isEmpty()) {
+                        put(attributes.getLocalName(index), attributes.getValue(index))
+                    }
+                }
+            })
             val parent = stack.lastOrNull()
             if (parent == null) {
                 root = node

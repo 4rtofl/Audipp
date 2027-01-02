@@ -4602,5 +4602,66 @@
     "reason": "2026-12-02、実機、TalkBack、英語表示と文字拡大の目視、API 23 は未実施。",
     "evidence": [],
     "limitations": "診断プレビュー（#126）と未実装機能の同意は今回の範囲外。"
+  },
+  {
+    "case_id": "E07-05-upnp-host-lock-2026-12-02",
+    "requirement_ids": [
+      "FR-NET-01",
+      "FR-NET-02"
+    ],
+    "test_ids": [
+      "TEST-NET-01"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "FAIL",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "指定ラッパーの最初の対象試験で、Robolectric が読み取り専用のホームディレクトリにロックを作成できず、既存の AndroidUpnpNetworkTest が初期化に失敗した。",
+    "evidence": [
+      "docs/contracts/upnp-v1.md",
+      "app/src/test/java/com/audipp/integrations/network/upnp/AndroidUpnpNetworkTest.kt"
+    ],
+    "limitations": "記録したコミットを基点とする作業ツリーで実行。Robolectric の実行環境での失敗。実機未確認、実サーバー未確認。"
+  },
+  {
+    "case_id": "E07-05-upnp-device-server-2026-12-02",
+    "requirement_ids": [
+      "FR-NET-01",
+      "FR-NET-02"
+    ],
+    "test_ids": [
+      "TEST-NET-01"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "UNKNOWN",
+    "reason": "今回の検証は固定 fixture とホストに限定した。Android API 23・36 の計装試験、機器・実サーバーとの相互運用、音声出力の計測は未実施。",
+    "evidence": [],
+    "limitations": "実機未確認、実サーバー未確認。実環境の LAN 用途許可も未確認。コミット欄は作業開始時の基点。"
+  },
+  {
+    "case_id": "E07-05-upnp-contentdirectory-fixture-2026-12-02",
+    "requirement_ids": [
+      "FR-NET-01",
+      "FR-NET-02"
+    ],
+    "test_ids": [
+      "TEST-NET-01"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "固定 DIDL・障害注入・ループバック HTTP と実 SourceResolver を使ったホスト試験75件が成功。1,205件の混在一覧、途中失敗時の再取得、壊れた DIDL、媒体の変更・消失、取消と古い遷移の拒否、LAN 許可・HTTP 資格要求、SMB/SAF URI の拒否、端末用計画と順次読出しを確認した。",
+    "evidence": [
+      "docs/contracts/upnp-v1.md",
+      "app/src/test/java/com/audipp/integrations/network/upnp/UpnpLibraryTest.kt",
+      "app/src/test/java/com/audipp/integrations/network/upnp/UpnpHttpTest.kt"
+    ],
+    "limitations": "記録したコミットに Issue #105 の未コミット差分を加えた作業ツリーで検証した。実装コミットの SHA は司令塔のコミット後に追記する。実機未確認、実サーバー未確認。音声出力、実環境の用途許可、TEST-NET-01 全体は検証範囲外。"
   }
 ]

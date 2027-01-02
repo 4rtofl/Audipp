@@ -18,3 +18,26 @@ HTTP は依存を追加せず、選択ネットワーク・固定アドレスに
 既存設定の下に探索・接続確認画面を置き、共通画面コンテナ、テーマ、エラー色、タッチ領域を使う。ネットワーク選択と手動入力は画面内の状態で、機器や URL を保存・同期しない。対象を操作できるかは機器定義の取得結果から判断する。ContentDirectory のページングと音源解決は #105、AVTransport / RenderingControl の再生操作と音量は #106、OpenHome Playlist / Volume の操作は #107 が担当する。
 
 検証対象・結果・未実施ケースは[検証台帳](../traceability/results.json)に記録する。画面とエミュレーターでの確認手順は[検証記録](../evidence/issue-75/README.md)を参照。
+
+## ContentDirectory の参照と端末用音源（Issue #105）
+
+FR-NET-01・FR-NET-02 → DD-NET-01・DD-NET-03 → TEST-NET-01 のうち、[ContentDirectory:1](https://upnp.org/specs/av/UPnP-av-ContentDirectory-v1-Service.pdf) による一覧参照、媒体の同一性確認、端末用の再生計画と読出しを対象とする。
+
+- 選択した LAN を使う `UpnpControlPoint` で MediaServer を探索または手動指定し、機器と SCPD を取得する。`UpnpLibrary` は ContentDirectory:1 の `Browse` が必要な入出力を宣言していることを検査し、共通の `NetworkLibraryClient` を提供する。
+- `BrowseDirectChildren` は最大100件ずつ要求し、サーバーの `NumberReturned` だけ `StartingIndex` を進める。共通契約の `offset` と `limit` はディレクトリまたは音源に絞った後の件数を表す。1回の一覧要求内で `TotalMatches` と `UpdateID` を照合し、完了するまで部分結果を返さない。途中失敗時の自動再試行は同じ機器の先頭からやり直す。応答が示す残件があるのに進まない場合、件数・親ID・重複IDが不整合な場合、壊れた DIDL は `INVALID_RESPONSE`、ページ間の版や総件数の変化は `STALE_RESPONSE` を返す。
+- DIDL が申告する音声 MIME、サンプルレート、ビット深度、チャンネル数、再生時間を共通音源へ渡す。URL と形式の条件を満たす最初の候補を採用し、候補がある音源を `PLAYABLE`、候補がない音源を `UNSUPPORTED` とする。コーデックの復号可否は再生側で確認する。音源 ID は機器とオブジェクトに紐付け、Variant ID には選んだ媒体の情報を含めて、一覧更新後も旧選択を検出する。
+- 端末用計画の解決時と読出し開始時に `BrowseMetadata` で対象を照合する。媒体の変更は `STALE_RESPONSE`、オブジェクトや媒体の消失は `MISSING`。解決時は選択 LAN の固定アドレスに HTTP GET を送り、先頭データを受信できた場合だけ端末用の `DeviceResource` を発行する。HTTP 401・403 や SOAP の認証要求は `AUTH_REQUIRED`。既存の LAN 許可の失効、接続喪失、応答期限はそれぞれ理由を返す。
+- 音源は同じオリジンの匿名 HTTP に限り、userinfo、クエリ、フラグメント、別ホスト・別ポート、リダイレクト、保護付きリソース、プレイリストを拒否する。SMB/SAF などの URI を HTTP へ変換する処理は持たない。音源 URI と HTTP 応答の識別情報はアダプター内に保持する。共通音源にはハッシュ ID を使い、端末内ハンドルは計画とともに渡す。外部 Renderer 用の計画は `UNSUPPORTED`。
+- 読出しは先頭からの順次 GET とし、受信時に得られた ETag・Last-Modified・長さを再取得した応答と照合する。ネットワーク切断や権限喪失を含む失敗後はハンドルを破棄し、呼出側は受領済みの部分データを破棄して再解決する。データを渡し始めた GET は自動再試行しない。サーバーの媒体記述や HTTP 識別情報が変わらない同サイズの差し替えは検出できない。シークは未対応。
+
+実装上の提案は、1回あたりの一覧走査上限を20,000オブジェクト、機器ごとの一時キャッシュをディレクトリ・音源各4,096件と再生ハンドル128件とすること。走査上限に達した場合は `DIRECTORY_LIMIT_EXCEEDED`、一時情報を失った場合は `REFRESH_REQUIRED` を返す。個別の一覧要求をまたぐスナップショットは保持しない。画面・Serviceからの利用と音声出力は後続の統合範囲。実機未確認、実サーバー未確認。用途許可と試験ファミリー全体の結果は、個別のホスト試験と別に扱う。
+
+### 2026年12月2日の検証
+
+基点 `74706d9cfbaa78c0fe43042c82ea83950832c2b0` に Issue #105 の差分を重ねた作業ツリーで検証した。実装コミットの SHA は司令塔のコミット後に台帳へ追記する。
+
+指定の排他ラッパーで `--offline :app:testDebugUnitTest` に UPnP 一式・`NetworkContractTest`・`SourceResolverTest` のフィルターを指定し、75件成功した。最初の実行では Robolectric が読み取り専用のホームディレクトリにロックを作成できず、既存の `AndroidUpnpNetworkTest` が初期化に失敗した。再実行では取得済みの SDK jar を作業ツリー内の一時ディレクトリから参照し、Robolectric もオフラインにした。
+
+固定 DIDL と障害注入で、1,205件の混在一覧、途中切断と再取得、壊れた DIDL、媒体の変更・消失、取消後の応答、古い再生遷移、資格要求、SMB/SAF URI の拒否を確認した。共通 `SourceResolver` で端末用計画を作り、固定応答とループバック HTTP で順次読出しを検証した。試験結果は[検証台帳](../traceability/results.json)に記録する。
+
+同じオフライン設定で、引き渡しコマンド `--offline :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` が成功した。Debug APK を組み立て、JVM 試験は636件成功、失敗0件、Samba fixture 未指定で1件スキップ。Lint はエラー0件、警告6件。

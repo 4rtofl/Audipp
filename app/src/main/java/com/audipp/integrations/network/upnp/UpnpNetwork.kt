@@ -18,6 +18,12 @@ internal interface UpnpNetwork {
     suspend fun resolve(host: String): List<InetAddress>
     suspend fun search(requests: Set<String>, accept: (UpnpAdvertisement) -> Boolean)
     suspend fun exchange(peer: UpnpPeer, uri: URI, post: UpnpPost? = null): UpnpResponse
+    suspend fun readMedia(
+        peer: UpnpPeer,
+        uri: URI,
+        headers: (UpnpMediaHeaders) -> Unit,
+        consume: (ByteArray, Int) -> Boolean,
+    ): Long
 }
 
 internal fun localSubnet(address: InetAddress, local: InetAddress, prefix: Int): Boolean {

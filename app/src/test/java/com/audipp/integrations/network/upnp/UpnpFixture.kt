@@ -75,6 +75,8 @@ internal class FixtureNetwork : UpnpNetwork {
     @Volatile var dns = listOf(testAddress)
     @Volatile var adverts = listOfNotNull(advertisement())
     val events = CopyOnWriteArrayList<String>()
+    var mediaResponse: suspend (URI, (UpnpMediaHeaders) -> Unit, (ByteArray, Int) -> Boolean) -> Long =
+        { _, _, _ -> error("Unexpected media request") }
     var exchangeResponse: suspend (URI, UpnpPost?) -> UpnpResponse = { uri, post ->
         when (uri.path) {
             "/upnp/device.xml" -> response(deviceXml())
@@ -109,5 +111,16 @@ internal class FixtureNetwork : UpnpNetwork {
         check(peer.address == testAddress)
         events.add(if (post == null) "GET ${uri.rawPath}" else "POST ${post.soapAction}")
         return exchangeResponse(uri, post)
+    }
+
+    override suspend fun readMedia(
+        peer: UpnpPeer,
+        uri: URI,
+        headers: (UpnpMediaHeaders) -> Unit,
+        consume: (ByteArray, Int) -> Boolean,
+    ): Long {
+        check(peer.address == testAddress)
+        events.add("MEDIA ${uri.rawPath}")
+        return mediaResponse(uri, headers, consume)
     }
 }
