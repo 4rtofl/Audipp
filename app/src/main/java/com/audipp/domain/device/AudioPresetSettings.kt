@@ -147,9 +147,14 @@ data class BufferSettings(
     val usbTransferMs: Int? = null,
 ) {
     init {
-        require(softwareMs == null || softwareMs in listOf(40, 80, 160))
-        require(prebufferMs == null || prebufferMs in listOf(0, 250, 500, 1_000))
+        require(softwareMs == null || softwareMs in listOf(40, DEFAULT_SOFTWARE_MS, 160))
+        require(prebufferMs == null || prebufferMs in listOf(0, DEFAULT_PREBUFFER_MS, 500, 1_000))
         require(usbTransferMs == null || usbTransferMs > 0)
+    }
+
+    companion object {
+        internal const val DEFAULT_SOFTWARE_MS = 80
+        internal const val DEFAULT_PREBUFFER_MS = 250
     }
 }
 

@@ -4602,5 +4602,96 @@
     "reason": "2026-12-02、実機、TalkBack、英語表示と文字拡大の目視、API 23 は未実施。",
     "evidence": [],
     "limitations": "診断プレビュー（#126）と未実装機能の同意は今回の範囲外。"
+  },
+  {
+    "case_id": "issue-96-settings-host-2026-12-02",
+    "requirement_ids": [
+      "FR-DEV-03",
+      "FR-AUD-08",
+      "FR-AUD-09"
+    ],
+    "test_ids": [
+      "TEST-DEVICE-01",
+      "TEST-AUD-03"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "PASS",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02 に gradle-run.sh --offline :app:testDebugUnitTest を3クラスに絞って実行し、20件成功。要求値の境界、単位の分離、標準経路の適用不可、拒否・取消・タイムアウト・切断時の復旧と応答の失効を固定値で確認した。",
+    "evidence": [
+      "app/build/test-results/testDebugUnitTest/TEST-com.audipp.audio.route.AudioSettingsApplicationTest.xml（10件）",
+      "app/build/test-results/testDebugUnitTest/TEST-com.audipp.audio.route.OutputSafetyTest.xml（7件）",
+      "app/build/test-results/testDebugUnitTest/TEST-com.audipp.domain.device.DeviceProfileContractTest.xml（3件）"
+    ],
+    "limitations": "commit は基点で、検証対象は Issue #96 の未コミット変更を加えた作業ツリー。PASS は列挙したホスト試験に限る。実機未確認。"
+  },
+  {
+    "case_id": "issue-96-settings-full-gradle-2026-12-02",
+    "requirement_ids": [
+      "FR-DEV-03",
+      "FR-AUD-08",
+      "FR-AUD-09"
+    ],
+    "test_ids": [
+      "TEST-DEVICE-01",
+      "TEST-AUD-03"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "FAIL",
+    "execution": "EXECUTED",
+    "permission": "NOT_REQUIRED",
+    "reason": "2026-12-02 に gradle-run.sh --offline :app:assembleDebug :app:testDebugUnitTest :app:lintDebug を実行した。単体試験の集計は423件、失敗23件、スキップ1件。既存の Robolectric 23クラスが読み取り専用のホームディレクトリに依存解決用の .robolectric-download-lock を作れず初期化で失敗した。新規10件は成功。",
+    "evidence": [
+      "app/build/reports/tests/testDebugUnitTest/index.html",
+      "app/build/test-results/testDebugUnitTest/TEST-com.audipp.audio.route.OutputRouteMonitorTest.xml",
+      "app/build/test-results/testDebugUnitTest/TEST-com.audipp.audio.route.AudioSettingsApplicationTest.xml"
+    ],
+    "limitations": "commit は未コミット作業ツリーの基点。Debug APK の生成まで確認した。assembleDebug 全体の成功は未確認。lintDebug は未実行。実機未確認。"
+  },
+  {
+    "case_id": "issue-96-settings-integration-2026-12-02",
+    "requirement_ids": [
+      "FR-DEV-03",
+      "FR-AUD-08",
+      "FR-AUD-09"
+    ],
+    "test_ids": [
+      "TEST-DEVICE-01",
+      "TEST-AUD-03"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "BLOCKED",
+    "execution": "UNESTABLISHED",
+    "permission": "NOT_REQUIRED",
+    "reason": "Issue #96 の今回の範囲は型と状態遷移。再生経路の再構成、PCM への実適用、USB 転送値の算出、保存・画面への接続は後続作業であり、結合試験の前提が揃っていない。",
+    "evidence": [
+      "docs/contracts/audio-settings-v1.md",
+      "docs/contracts/native-pcm-v1.md"
+    ],
+    "limitations": "commit は未コミット作業ツリーの基点。OS・DAC の設定書き込みや復旧、UI 表示は実機未確認。"
+  },
+  {
+    "case_id": "issue-96-settings-device-audio-2026-12-02",
+    "requirement_ids": [
+      "FR-DEV-03",
+      "FR-AUD-08",
+      "FR-AUD-09"
+    ],
+    "test_ids": [
+      "TEST-DEVICE-01",
+      "TEST-AUD-03"
+    ],
+    "commit": "74706d9cfbaa78c0fe43042c82ea83950832c2b0",
+    "stage": "CURRENT",
+    "outcome": "NOT_RUN",
+    "execution": "NOT_RUN",
+    "permission": "NOT_REQUIRED",
+    "reason": "API 23 / 36 の計装、実機・DAC の出力測定、QLT-09 の転送・切断時の動作、QLT-13 の音量急増・True Peak は未実施。",
+    "evidence": [],
+    "limitations": "commit は未コミット作業ツリーの基点。実機未確認。"
   }
 ]
